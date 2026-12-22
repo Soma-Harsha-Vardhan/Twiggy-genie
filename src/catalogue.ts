@@ -1,16 +1,14 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseEnv } from "node:util";
 import { z } from "zod";
+import { datasetDirectory } from "./config.js";
 
-// Use a shell override first, then an optional local .env, then the project default.
-const localEnv = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
-export const datasetDirectory = process.env.DATASET_DIR || localEnv.DATASET_DIR || "data/twiggy_genie_v1";
+export { datasetDirectory };
 
 const city = z.enum(["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]);
 const allergen = z.enum(["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"]);
-const rating = z.number().min(0).max(5);
-const restaurantId = z.string().regex(/^R\d{3}$/);
+export const rating = z.number().min(0).max(5);
+export const restaurantId = z.string().regex(/^R\d{3}$/);
 export const spiceLevel = z.int().min(0).max(5);
 export const coordinatesSchema = z.strictObject({
   lat: z.number().min(-90).max(90),

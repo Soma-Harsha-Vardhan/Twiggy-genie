@@ -1,11 +1,12 @@
 import { z } from "zod";
 import {
-  coordinatesSchema, profileSchema, spiceLevel,
+  coordinatesSchema, profileSchema, rating, spiceLevel,
   type Dish, type Menu, type Restaurant,
 } from "../catalogue.js";
 import { checkDish } from "../policy.js";
 import { estimateEtaMinutes, resolveDestination } from "./delivery.js";
 import { calculatePrice, fitsBudget, priceFilters } from "./pricing.js";
+import { matchesRestaurant, restaurantFilters, searchText } from "./restaurants.js";
 
 export const searchProfileSchema = z.strictObject({
   ...profileSchema.shape,
@@ -13,6 +14,12 @@ export const searchProfileSchema = z.strictObject({
 });
 
 export const searchFiltersSchema = z.strictObject({
+  ...restaurantFilters.shape,
+  // Closed venues are available for browsing only.
+  isOpen: z.literal(true).optional(),
+  dishName: searchText.optional(),
+  minDishRating: rating.optional(),
+  jainFriendly: z.boolean().optional(),
   ...priceFilters.shape,
   excludeAllergens: profileSchema.shape.allergens.optional(),
   minSpiceLevel: spiceLevel.optional(),
@@ -21,16 +28,47 @@ export const searchFiltersSchema = z.strictObject({
 }).refine(
   (filters) => (filters.minSpiceLevel ?? 0) <= (filters.maxSpiceLevel ?? 5),
   { message: "Minimum spice level cannot exceed maximum spice level" },
+).refine(
+  ({ minPrice = 0, maxPrice, priceBelow }) =>
+    (maxPrice === undefined || minPrice <= maxPrice) &&
+    (priceBelow === undefined || minPrice < priceBelow),
+  { message: "Price range must contain at least one possible price" },
 );
+
+export const sortSchema = z.enum(["lowestPrice", "highestRating", "fastestDelivery"]);
+export const searchRequestSchema = z.strictObject({
+  profile: searchProfileSchema,
+  filters: searchFiltersSchema.optional(),
+  sortBy: sortSchema.optional(),
+});
 
 export type SearchProfile = z.infer<typeof searchProfileSchema>;
 export type SearchFilters = z.infer<typeof searchFiltersSchema>;
+type SortBy = z.infer<typeof sortSchema>;
 type DishMatch = Dish & { totalPrice: number; etaMinutes: number };
-type RestaurantMatch = Pick<Restaurant, "id" | "name" | "city" | "cuisine"> & {
+type RestaurantMatch = Pick<Restaurant, "id" | "name" | "city" | "cuisine" | "rating" | "is_open"> & {
   dishes: DishMatch[];
 };
 
-export function searchMenu(menu: Menu, input: SearchProfile, constraints: SearchFilters = {}) {
+// A smaller score sorts first. Negating a rating puts higher ratings first.
+function score(dish: DishMatch, sortBy: SortBy) {
+  switch (sortBy) {
+    case "lowestPrice": return dish.totalPrice;
+    case "highestRating": return -dish.rating;
+    case "fastestDelivery": return dish.etaMinutes;
+  }
+}
+
+function sortMatches(groups: RestaurantMatch[], sortBy: SortBy) {
+  for (const group of groups) {
+    group.dishes.sort((a, b) => score(a, sortBy) - score(b, sortBy) || a.id.localeCompare(b.id));
+  }
+  // Every group has a matching dish. Its best dish determines the group's rank.
+  groups.sort((a, b) => score(a.dishes[0]!, sortBy) - score(b.dishes[0]!, sortBy)
+    || a.id.localeCompare(b.id));
+}
+
+export function searchMenu(menu: Menu, input: SearchProfile, constraints: SearchFilters = {}, sortBy?: SortBy) {
   const profile = searchProfileSchema.parse(input);
   const filters = searchFiltersSchema.parse(constraints);
   const destination = resolveDestination(menu.restaurants, profile.city, profile.coordinates);
@@ -41,7 +79,7 @@ export function searchMenu(menu: Menu, input: SearchProfile, constraints: Search
 
   const open = new Map<string, Restaurant>();
   for (const restaurant of menu.restaurants) {
-    if (restaurant.is_open && restaurant.city === profile.city) {
+    if (restaurant.is_open && restaurant.city === profile.city && matchesRestaurant(restaurant, filters)) {
       open.set(restaurant.id, restaurant);
     }
   }
@@ -50,6 +88,9 @@ export function searchMenu(menu: Menu, input: SearchProfile, constraints: Search
   for (const dish of menu.dishes) {
     const restaurant = open.get(dish.restaurant_id);
     if (!restaurant || !checkDish(dish, restrictions).allowed) continue;
+    if (filters.dishName && !dish.name.toLowerCase().includes(filters.dishName.toLowerCase())) continue;
+    if (dish.rating < (filters.minDishRating ?? 0)) continue;
+    if (filters.jainFriendly !== undefined && dish.jain_friendly !== filters.jainFriendly) continue;
     if (dish.spice_level < (filters.minSpiceLevel ?? 0)) continue;
     if (dish.spice_level > (filters.maxSpiceLevel ?? 5)) continue;
 
@@ -59,15 +100,17 @@ export function searchMenu(menu: Menu, input: SearchProfile, constraints: Search
     if (filters.maxEtaMinutes !== undefined && etaMinutes > filters.maxEtaMinutes) continue;
 
     // Create a group only after this one dish has passed every check.
-    const { id, name, city, cuisine } = restaurant;
+    const { id, name, city, cuisine, rating, is_open } = restaurant;
     let group = matches.get(id);
     if (!group) {
-      group = { id, name, city, cuisine, dishes: [] };
+      group = { id, name, city, cuisine, rating, is_open, dishes: [] };
       matches.set(id, group);
     }
     // A caller editing its result must not change the menu's allergen list.
     group.dishes.push({ ...dish, allergens: [...dish.allergens], totalPrice, etaMinutes });
   }
 
-  return { locationSource: destination.source, restaurants: [...matches.values()] };
+  const restaurants = [...matches.values()];
+  if (sortBy) sortMatches(restaurants, sortBy);
+  return { locationSource: destination.source, restaurants };
 }

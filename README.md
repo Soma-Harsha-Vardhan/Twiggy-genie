@@ -2,7 +2,7 @@
 
 A solo project for the India AI Open, AI Engineer Round 2 competition. The goal is a conversational food-ordering assistant that can search menus and respect a user's dietary restrictions.
 
-**Phase 1 and the Phase 2 menu search services are implemented.** Validate the official catalogue and search open restaurants for dishes that meet a dietary profile, spice range, price limit and delivery deadline. Everything runs locally from the command line. No account, database or API key is required.
+**Phase 2B delivers a read-only Express Commerce API.** Browse restaurants and menus, then search for dishes matching a user's dietary profile, spice range, budget and delivery deadline. The API and the command line share the same TypeScript services. No account, database or API key is required.
 
 ## Quick start
 
@@ -15,6 +15,7 @@ Use Node.js 22.16.0 or newer with npm. Development was verified with Node.js 22.
 ```powershell
 npm ci
 npm run check
+npm run dev
 ```
 
 On Windows, `npm.cmd` works in place of `npm` if PowerShell blocks the npm script. On a machine where npm reports `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, try `$env:NODE_OPTIONS = '--use-system-ca'` in a fresh PowerShell session before `npm ci`. This uses the Windows certificate store for that session.
@@ -33,7 +34,29 @@ data/twiggy_genie_v1/
   README.md
 ```
 
-Only the JSON files are read by the application. A different location can be set through `DATASET_DIR` in the shell or a local `.env` file. For the latter, copy `.env.example` to `.env` if needed and fill in only the directory. A shell setting takes precedence. Leave the future database, port and model settings empty.
+The API loads and validates `restaurants.json` and `dishes.json` once at startup. Restart after replacing either file. The dataset validator and full test suite also require `intents.json`. The CSV files are unused.
+
+### Configuration and production startup
+
+Defaults work for local development. For local overrides, copy `.env.example` to `.env` if you have no existing `.env`. Shell variables take precedence. Leave future database and model settings empty.
+
+| Variable | Behaviour |
+| --- | --- |
+| `PORT` | Defaults to 3000. Accepts ports 1–65535, including the value supplied by a cloud host. |
+| `DATASET_DIR` | Defaults to `data/twiggy_genie_v1`. Use an absolute path or a path relative to the project root. |
+| `CORS_ORIGINS` | Comma-separated exact origins, for example `http://localhost:5173,http://localhost:4173`. Omit trailing slashes. Empty grants no cross-origin browser access. |
+| `NODE_ENV` | Set to `production` for deployment. The API suppresses stack traces in JSON responses in every mode. |
+
+For production run the following from the project root. Stop the development process first if reusing its port.
+
+```powershell
+npm run build
+$env:NODE_ENV = 'production'
+$env:PORT = '3000'
+npm start
+```
+
+The build writes JavaScript to `dist/`. Deploy that directory alongside `package.json`, `package-lock.json` and runtime dependencies installed with `npm ci --omit=dev`. Supply the two menu files separately through `DATASET_DIR`. The build never copies the dataset. Use Ctrl+C to stop the server. On SIGINT or SIGTERM it stops accepting connections and allows up to ten seconds for requests to finish.
 
 If a check fails, look for the file name, field path or record ID in the error. Confirm that you have the original v1 files and the right directory. Keep the official data unchanged.
 
@@ -43,12 +66,84 @@ If a check fails, look for the file name, field path or record ID in the error. 
 | --- | --- |
 | `npm run typecheck` | Checks the source and test files using strict TypeScript. Writes no JavaScript. |
 | `npm run validate:dataset` | Reads all three JSON files and verifies their structure and relationships. |
-| `npm test` | Runs 14 catalogue tests, 13 policy tests and 11 search and service tests. |
-| `npm run check` | Runs the three commands above in order. Stops on the first failure. |
+| `npm test` | Runs 14 catalogue, 13 policy, 11 service and 21 Supertest API tests. |
+| `npm run build` | Compiles the production JavaScript without test files. |
+| `npm run check` | Runs the four commands above in order. Stops on the first failure. |
+| `npm run dev` | Starts the Express API with automatic restarts on source changes. |
+| `npm start` | Starts the compiled server after a build. |
 
-A successful run reports **120 restaurants, 6 cities, 3,000 dishes, 40 sample intents and 38 passing tests**. The intents are validated as records. Running conversations against them is future work.
+A successful check reports **120 restaurants, 6 cities, 3,000 dishes, 40 sample intents and 59 passing tests**. The intents are validated as records. Running conversations against them is future work.
 
-## Search the menu
+## Commerce API
+
+Use a second PowerShell terminal while the server runs. The examples use the default port.
+
+```powershell
+$base = 'http://127.0.0.1:3000'
+Invoke-RestMethod "$base/health"
+Invoke-RestMethod "$base/api/restaurants?city=Bengaluru&cuisine=South%20Indian&isOpen=true&limit=5"
+Invoke-RestMethod "$base/api/restaurants/R001"
+Invoke-RestMethod "$base/api/restaurants/R001/menu?sortBy=lowestPrice&page=1&limit=5"
+```
+
+| Endpoint | Input and result |
+| --- | --- |
+| `GET /health` | Returns `{"data":{"status":"ok"}}` once the server has loaded the menu. |
+| `GET /api/restaurants` | Returns a `data` array. Optional query fields are `city`, `restaurantName`, `cuisine`, `isOpen`, `minRestaurantRating`, `sortBy`, `page` and `limit`. Sort by `id` or `highestRating`. |
+| `GET /api/restaurants/:restaurantId` | Returns one restaurant under `data`. IDs include their original prefix and leading zeros. |
+| `GET /api/restaurants/:restaurantId/menu` | Returns `data.restaurant` and `data.dishes`. Accepts `page`, `limit` and `sortBy` with `id`, `lowestPrice` or `highestRating`. |
+| `POST /api/search` | Send a JSON body with `profile` and optional `filters`, `sortBy`, `page` and `limit`. Returns `data.locationSource` and `data.restaurants` with eligible dishes. |
+
+Browsing includes closed restaurants by default. Use `isOpen=false` to see closed venues or `isOpen=true` to see open ones. Recommendations always require open restaurants. City names use dataset spelling. Name searches match part of a name and cuisine matches the full label, both ignoring case. Ratings run from 0 to 5.
+
+### Search over HTTP
+
+```powershell
+$body = @{
+  profile = @{ city = 'Bengaluru'; diet = 'veg'; allergens = @('peanut'); budget = 300 }
+  filters = @{ minSpiceLevel = 4; priceBelow = 300; maxEtaMinutes = 30 }
+  sortBy = 'fastestDelivery'
+  page = 1
+  limit = 1
+} | ConvertTo-Json -Depth 5
+Invoke-RestMethod "$base/api/search" -Method Post -ContentType 'application/json' -Body $body |
+  ConvertTo-Json -Depth 8
+```
+
+The first page for this request with v1 contains one of four matching restaurant groups.
+
+```json
+{
+  "data": {
+    "locationSource": "city",
+    "restaurants": [{
+      "id": "R085", "name": "Sweet Corner 85", "city": "Bengaluru",
+      "cuisine": "South Indian", "rating": 4.6, "is_open": true,
+      "dishes": [{
+        "id": "D2114", "restaurant_id": "R085", "name": "Mysore Masala Dosa (Regular)",
+        "veg_type": "veg", "jain_friendly": false, "spice_level": 4,
+        "allergens": [], "price": 272, "prep_minutes": 12, "rating": 4.7,
+        "totalPrice": 272, "etaMinutes": 19
+      }]
+    }]
+  },
+  "pagination": { "page": 1, "limit": 1, "total": 4, "totalPages": 4 }
+}
+```
+
+Lists default to page 1 and 25 items. The limit is 1–50 and the maximum page number is 1,000,000. Search pages count restaurants and keep all their matching dishes together. A page beyond the results returns an empty list. Search preserves catalogue order by default. Choose `lowestPrice` (portion total), `highestRating` (dish rating) or `fastestDelivery` (ETA) to sort dishes and rank each restaurant by its best matching dish. Ties use ascending dish IDs within a group and restaurant IDs between groups.
+
+### Errors and request limits
+
+Send uncompressed JSON up to 32 KiB. The API returns 400 for invalid fields, malformed IDs or malformed JSON, 404 for unknown routes or missing restaurant IDs, 413 for oversized bodies, 415 for unsupported media and 500 for unexpected failures. An empty search is a successful response. A lookup for `R999` returns the following 404 response.
+
+```json
+{"error":{"code":"RESTAURANT_NOT_FOUND","message":"Restaurant not found"}}
+```
+
+Validation errors can include `error.issues` with field paths and issue codes. Requests are logged by method, route template, status and elapsed time. Logs omit user input, headers and credentials. Helmet sets response headers. CORS controls browser access. The routes are public and have no authentication.
+
+## Search from the command line
 
 Run this PowerShell example from the project root. It asks for vegetarian dishes in Bengaluru with no listed peanut, spice level 4 or 5, a price under ₹300 and estimated delivery within 30 minutes.
 
@@ -67,13 +162,17 @@ The command prints JSON. Each restaurant includes only dishes that individually 
 | `profile.allergens` | Required array of excluded labels. Use `[]` for no exclusions. |
 | `profile.coordinates` | Optional pair such as `{"lat":12.97,"lng":77.59}`. Both numbers must be present and in range. |
 | `profile.budget` | Optional inclusive limit in whole rupees. Search filters cannot loosen it. |
+| `filters.restaurantName`, `filters.dishName` and `filters.cuisine` | Match names and cuisine using the same rules as browsing. |
+| `filters.minRestaurantRating` and `filters.minDishRating` | Inclusive lower bounds, each from 0 through 5. |
+| `filters.isOpen` | Search accepts only `true`. Omit to use the same open-only rule. |
+| `filters.jainFriendly` | Optional Boolean matching the dish flag. The profile diet still applies. |
 | `filters.excludeAllergens` | Adds exclusions to the profile's list. |
 | `filters.minSpiceLevel` and `filters.maxSpiceLevel` | Inclusive integers from 0 through 5. Set both to the same value for an exact level. The example interprets “spicy” as 4–5. |
 | `filters.quantity` | Positive whole number of portions of one dish. Defaults to one. |
-| `filters.maxPrice` and `filters.priceBelow` | `maxPrice` includes the limit. `priceBelow` excludes it. Both apply to the listed price times quantity. No extra charges are assumed. |
+| `filters.minPrice`, `filters.maxPrice` and `filters.priceBelow` | Minimum and maximum are inclusive. `priceBelow` excludes the limit. All apply to price times quantity. No extra charges are assumed. |
 | `filters.maxEtaMinutes` | Inclusive upper limit on preparation plus travel time. A 30-minute estimate passes a limit of 30. |
 
-All filters are optional. Unknown fields, unsupported labels and invalid ranges produce validation errors.
+These profile and filter fields apply to both HTTP and CLI search. Both accept an optional top-level `sortBy`. Only HTTP uses pagination. Unknown fields, unsupported labels and invalid ranges produce validation errors.
 
 ### How delivery time works
 
@@ -112,12 +211,12 @@ The seven v1 labels are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` a
 | Area | Implemented | Planned |
 | --- | --- | --- |
 | Catalogue and rules | Node.js, TypeScript, Zod, read-only JSON, deterministic policy | PostgreSQL through Prisma ORM |
-| Developer tools | npm, Node's test runner, `tsx` | End-to-end intent evaluation |
+| Developer tools | npm, Node's test runner, `tsx`, Supertest | End-to-end intent evaluation |
 | User interface | Command-line validation | React, TypeScript, Vite, Tailwind CSS |
-| Backend | Local TypeScript services for grouped menu search, pricing, delivery and policy | Express on Node.js, commerce API, Server-Sent Events |
+| Backend | Express 5, Helmet, CORS, dotenv, JSON repository, search, pricing, delivery and policy | Cart, orders, authentication and Server-Sent Events |
 | Model integration | None | Official MCP TypeScript SDK and an LLM with tool calling |
 
-There is no running web service, cart, order flow or AI agent in this phase. See [ARCHITECTURE.md](ARCHITECTURE.md) for the proposed design and trade-offs.
+The API is read-only. The future Genie agent and external AI assistants will use the same MCP tools to reach these endpoints. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
 
 ## AI usage log
 
@@ -125,5 +224,6 @@ There is no running web service, cart, order flow or AI agent in this phase. See
 | --- | --- | --- | --- |
 | 2026-12-22 | OpenAI Codex | Inspected the repository and dataset, drafted the TypeScript foundation, validation rules, tests and documentation, and ran local checks. | Type checking, dataset validation, automated tests and comparison of file checksums. |
 | 2026-12-22 | OpenAI Codex | Added Phase 2 menu search, delivery and pricing services, isolated evaluation data, and wrote tests and usage examples. | Ran the combined search from PowerShell and the full check suite. |
+| 2026-12-22 | OpenAI Codex | Implemented Phase 2B Express routes, configuration, repository, middleware, search extensions, tests and documentation. | Ran all 59 tests, compiled the server and exercised development and production endpoints with PowerShell. |
 
 The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. No model is called at runtime.
