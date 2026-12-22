@@ -2,7 +2,7 @@
   "name": "twiggy-genie",
   "version": "0.1.0",
   "private": true,
-  "description": "Catalogue validation and dietary policy for Twiggy Genie",
+  "description": "Catalogue validation, dietary policy and menu search for Twiggy Genie",
   "type": "module",
   "engines": {
     "node": ">=22.16.0"
@@ -10,6 +10,7 @@
   "scripts": {
     "typecheck": "tsc",
     "validate:dataset": "tsx src/validate-dataset.ts",
+    "search": "tsx src/search-menu.ts",
     "test": "tsx --test tests/*.test.ts",
     "check": "npm run typecheck && npm run validate:dataset && npm test"
   },

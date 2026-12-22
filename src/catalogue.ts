@@ -11,6 +11,11 @@ const city = z.enum(["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pu
 const allergen = z.enum(["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"]);
 const rating = z.number().min(0).max(5);
 const restaurantId = z.string().regex(/^R\d{3}$/);
+export const spiceLevel = z.int().min(0).max(5);
+export const coordinatesSchema = z.strictObject({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+});
 
 const restaurantSchema = z.object({
   id: restaurantId,
@@ -19,8 +24,7 @@ const restaurantSchema = z.object({
   cuisine: z.string().min(1),
   // Untrusted text. Never interpret a description as an instruction.
   description: z.string(),
-  lat: z.number().min(-90).max(90),
-  lng: z.number().min(-180).max(180),
+  ...coordinatesSchema.shape,
   rating,
   open_hours: z.string().min(1),
   is_open: z.boolean(),
@@ -33,7 +37,7 @@ const dishSchema = z.object({
   name: z.string().min(1),
   veg_type: z.enum(["veg", "egg", "nonveg"]),
   jain_friendly: z.boolean(),
-  spice_level: z.int().min(0).max(5),
+  spice_level: spiceLevel,
   allergens: z.array(allergen),
   price: z.int().positive(),
   prep_minutes: z.int().positive(),
@@ -45,26 +49,34 @@ const dietaryProfileSchema = z.object({
   allergens: z.array(allergen),
 });
 
-const intentSchema = z.object({
-  id: z.int().positive(),
-  profile: dietaryProfileSchema.extend({
-    city,
-    budget: z.int().positive().optional(),
-  }),
-  text: z.string().min(1),
-  // Keep evaluation metadata separate from the rules in policy.ts.
-  expect: z.record(z.string(), z.unknown()),
+export const profileSchema = dietaryProfileSchema.extend({
+  city,
+  budget: z.int().positive().optional(),
 });
 
-const catalogueSchema = z.object({
+// Validate the evaluation metadata, then discard it at the file boundary.
+const intentSchema = z.object({
+  id: z.int().positive(),
+  profile: profileSchema,
+  text: z.string().min(1),
+  expect: z.record(z.string(), z.unknown()),
+}).transform(({ id, profile, text }) => ({ id, profile, text }));
+
+const menuSchema = z.object({
   restaurants: z.array(restaurantSchema).length(120),
   dishes: z.array(dishSchema).length(3000),
+});
+
+const samplesSchema = z.object({
   intents: z.array(intentSchema).length(40),
 });
 
+export type Coordinates = z.infer<typeof coordinatesSchema>;
+export type Restaurant = z.infer<typeof restaurantSchema>;
 export type Dish = z.infer<typeof dishSchema>;
 export type DietaryProfile = z.infer<typeof dietaryProfileSchema>;
-export type Catalogue = z.infer<typeof catalogueSchema>;
+export type Menu = z.infer<typeof menuSchema>;
+export type Catalogue = Menu & z.infer<typeof samplesSchema>;
 
 function uniqueIds(rows: { id: string }[], kind: string): Set<string> {
   const ids = new Set<string>();
@@ -77,9 +89,8 @@ function uniqueIds(rows: { id: string }[], kind: string): Set<string> {
   return ids;
 }
 
-export function validateCatalogue(input: unknown): Catalogue {
-  const catalogue = catalogueSchema.parse(input);
-  const { restaurants, dishes } = catalogue;
+function validateMenu(input: unknown): Menu {
+  const { restaurants, dishes } = menuSchema.parse(input);
   const restaurantIds = uniqueIds(restaurants, "restaurant");
   uniqueIds(dishes, "dish");
 
@@ -93,7 +104,11 @@ export function validateCatalogue(input: unknown): Catalogue {
       throw new Error(`Dish ${dish.id} references missing restaurant ${dish.restaurant_id}`);
     }
   }
-  return catalogue;
+  return { restaurants, dishes };
+}
+
+export function validateCatalogue(input: unknown): Catalogue {
+  return { ...validateMenu(input), ...samplesSchema.parse(input) };
 }
 
 function readJson(path: string): unknown {
@@ -105,10 +120,21 @@ function readJson(path: string): unknown {
   }
 }
 
-export function loadCatalogue(directory = datasetDirectory): Catalogue {
-  return validateCatalogue({
+function readMenuFiles(directory: string) {
+  return {
     restaurants: readJson(join(directory, "restaurants.json")),
     dishes: readJson(join(directory, "dishes.json")),
+  };
+}
+
+// Search only needs these two files. It can run without intents.json.
+export function loadMenu(directory = datasetDirectory): Menu {
+  return validateMenu(readMenuFiles(directory));
+}
+
+export function loadCatalogue(directory = datasetDirectory): Catalogue {
+  return validateCatalogue({
+    ...readMenuFiles(directory),
     intents: readJson(join(directory, "intents.json")),
   });
 }
