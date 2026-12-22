@@ -1,0 +1,40 @@
+# Dependencies and package manager caches
+node_modules/
+.npm/
+.pnpm-store/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+.npmrc
+credentials/
+credentials*.json
+service-account*.json
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+.aws/
+
+# The official competition data is supplied separately
+/data/twiggy_genie_v1/
+
+# Build output, coverage and caches
+dist/
+build/
+out/
+coverage/
+.vite/
+.cache/
+*.tsbuildinfo
+
+# Logs and local tooling
+logs/
+*.log
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

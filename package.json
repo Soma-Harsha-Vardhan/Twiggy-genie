@@ -1,0 +1,24 @@
+{
+  "name": "twiggy-genie",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Catalogue validation and dietary policy for Twiggy Genie",
+  "type": "module",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "validate:dataset": "tsx src/validate-dataset.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "check": "npm run typecheck && npm run validate:dataset && npm test"
+  },
+  "dependencies": {
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3"
+  }
+}
