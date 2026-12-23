@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { once } from "node:events";
+import { globalAgent } from "node:http";
+import { after, test } from "node:test";
 import request from "supertest";
 import { createApp } from "../src/app.js";
 import type { Dish, Restaurant } from "../src/catalogue.js";
@@ -8,7 +10,11 @@ import type { searchMenu } from "../src/services/search.js";
 
 const repository = createJsonRepository();
 const app = createApp(repository, { log: () => {}, corsOrigins: ["http://localhost:5173"] });
-const api = request(app);
+// Reuse a loopback connection across requests to avoid repeated socket churn on Windows.
+const server = app.listen(0, "127.0.0.1");
+await once(server, "listening");
+after(() => { server.close(); });
+const api = request.agent(server).use((req: request.Test) => req.agent(globalAgent));
 const profile = { city: "Bengaluru", diet: "veg", allergens: ["peanut"], budget: 300 };
 const filters = { minSpiceLevel: 4, priceBelow: 300, maxEtaMinutes: 30 };
 const unrestricted = { city: "Bengaluru", diet: "nonveg", allergens: [] };

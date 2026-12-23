@@ -68,3 +68,67 @@ model Dish {
   @@index([restaurant_id, id])
   @@map("dishes")
 }
+
+enum AccountType {
+  registered
+  evaluation
+}
+
+enum Diet {
+  veg
+  jain
+  eggetarian
+  nonveg
+}
+
+enum TokenPurpose {
+  session
+  evaluation
+  mcp
+}
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  email        String?       @unique
+  passwordHash String?
+  accountType  AccountType
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  profile      UserProfile?
+  tokens       AccessToken[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String     @unique @db.Uuid
+  user      User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  address   String?
+  city      City
+  lat       Float?
+  lng       Float?
+  diet      Diet
+  allergens Allergen[]
+  budget    Int
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@map("user_profiles")
+}
+
+model AccessToken {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  user      User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  digest    String       @unique @db.Char(64)
+  purpose   TokenPurpose
+  expiresAt DateTime     @db.Timestamptz(3)
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+  revokedAt DateTime?    @db.Timestamptz(3)
+
+  @@index([userId, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("access_tokens")
+}

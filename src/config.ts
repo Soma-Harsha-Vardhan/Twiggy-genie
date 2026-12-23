@@ -24,6 +24,18 @@ export function databaseUrl(key: "DATABASE_URL" | "DIRECT_URL") {
 
 const origin = z.url({ protocol: /^https?$/ }).refine((value) => new URL(value).origin === value);
 
+export function authConfig() {
+  const hours = z.coerce.number().int().min(1).max(8760);
+  return {
+    secureCookies: process.env.NODE_ENV === "production",
+    ttlHours: {
+      session: hours.parse(process.env.SESSION_TTL_HOURS || 24),
+      evaluation: hours.parse(process.env.EVAL_TOKEN_TTL_HOURS || 48),
+      mcp: hours.parse(process.env.MCP_TOKEN_TTL_HOURS || 720),
+    },
+  };
+}
+
 export function serverConfig() {
   const origins = process.env.CORS_ORIGINS?.split(",").map((item) => item.trim()).filter(Boolean);
   return {

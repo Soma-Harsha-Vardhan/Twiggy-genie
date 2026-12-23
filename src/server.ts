@@ -3,12 +3,13 @@ import { serverConfig } from "./config.js";
 import { createJsonRepository } from "./repository.js";
 import { createDatabase } from "./db/client.js";
 import { createPostgresRepository } from "./db/repository.js";
+import { AuthService } from "./auth/service.js";
 
 function start() {
   const { port, corsOrigins, dataSource } = serverConfig();
   const db = dataSource === "postgres" ? createDatabase() : undefined;
   const repository = db ? createPostgresRepository(db) : createJsonRepository();
-  const app = createApp(repository, { corsOrigins });
+  const app = createApp(repository, { corsOrigins, auth: db ? new AuthService(db) : null });
   async function disconnect() {
     try {
       await db?.$disconnect();

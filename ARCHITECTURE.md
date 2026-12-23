@@ -2,7 +2,7 @@
 
 ## Implemented scope
 
-Phase 3 implements two interchangeable catalogue repositories, Prisma ORM 7 migrations, transactional seeding and database verification. The Express API offers six routes for liveness, readiness, restaurant discovery, menu browsing and structured search. Authentication, checkout, the MCP server, the agent and the frontend remain planned.
+Phase 4 adds ten account, profile and token routes to the six existing health and catalogue routes. Prisma ORM 7 manages the PostgreSQL catalogue and account data. The offline JSON repository supports public catalogue operations only. Checkout, the MCP server, the agent and the frontend remain planned.
 
 ## System design
 
@@ -21,6 +21,12 @@ flowchart TB
     migrations["Prisma migrations"] -->|Direct connection| db
     postgres["Prisma repository"] -->|Pooled connection| db
     api["Express Commerce API"] --> routes["Routes and controllers"]
+    browser["Browser session cookie"] --> api
+    evaluator["Evaluation client"] -->|POST /api/eval/token| api
+    routes --> auth["AuthService"]
+    auth -->|Shared Prisma client| db
+    auth --> identity["Current user and profile"]
+    identity -->|Merge restrictions| search
     routes --> repo["MenuRepository"]
     repo -->|DATA_SOURCE=json| json
     repo -->|DATA_SOURCE=postgres| postgres
@@ -59,9 +65,26 @@ flowchart TB
 | `GET /api/restaurants` | Browse available or closed restaurants using location, availability, name, cuisine and rating. |
 | `GET /api/restaurants/:restaurantId` | Resolve an official ID and return public fields. |
 | `GET /api/restaurants/:restaurantId/menu` | Browse a restaurant's dishes with sorting and pagination. |
-| `POST /api/search` | Find groups of eligible dishes for a structured profile. |
+| `POST /api/search` | Find eligible dishes for an anonymous profile or the current user. |
+| `/api/auth/*` | Register, log in, log out, retrieve identity and manage personal tokens. |
+| `GET /api/profile` and `PATCH /api/profile` | Read and edit only the current user's profile. |
+| `POST /api/eval/token` | Create a fresh evaluation identity with one bearer token. |
 
 See the [API examples](README.md#commerce-api) for field names, status codes and responses.
+
+### Identity and access
+
+1. `src/auth/profile.ts` validates strict Zod objects using the same city, allergen and diet definitions as the catalogue. Unknown fields fail validation. Registration normalises email and leaves the password unchanged. The database unique index decides concurrent registration races. A conflict becomes HTTP 409.
+2. `src/auth/credentials.ts` uses Argon2id for human passwords with a fresh salt, 64 MiB of memory, three passes and one lane. Login selects a hash only for registered accounts. An unknown email still incurs the hashing cost and gets the same 401 as an incorrect password. See [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+3. `src/auth/service.ts` receives the shared Prisma client. Each credential starts with 32 random bytes from Node crypto encoded as base64url. The database stores a SHA-256 digest for lookup. This fast lookup works because the input is a high-entropy random secret. A user-chosen password needs the slower Argon2id algorithm. The service selects public fields explicitly.
+4. A login sends the secret only as an HttpOnly, host-only cookie at `/` with `SameSite=Strict`. Production sets `Secure` and the `__Host-` prefix. The account router checks any supplied browser origin against `CORS_ORIGINS`. Login and registration require JSON. Cookie-authenticated mutations require a custom header, forcing a browser preflight across origins. Keep the allowlist narrow and serve the frontend and API on the same site. See [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
+5. The public evaluator endpoint ignores prior credentials. A nested Prisma write creates a user, profile and evaluation token together. Registration similarly creates the user and profile atomically. An evaluation account has no password or email. Token creation never consults sample intents. A personal bearer belongs to an existing registered account and requires a browser session created less than ten minutes ago.
+6. `authenticate` in `src/auth/http.ts` resolves an explicit bearer first, otherwise a session cookie. A bad header cannot fall back to a cookie or anonymous search. Lookup requires an unrevoked, unexpired record, a compatible purpose and an existing owner and profile. Missing or invalid credentials on protected routes return 401. The middleware places the identity in `res.locals` for that request only. Queries use the authenticated user ID. Personal token revocation matches owner, purpose and token ID together.
+7. Logout marks the current record revoked. Browser logout also clears the cookie. Other sessions stay active. Evaluation and personal tokens use the bearer header only. Personal tokens cannot change restrictions or issue credentials. The future MCP service must resolve the same identity before invoking commerce operations.
+
+### Authoritative search profile
+
+Authenticated search fetches current preferences on every request. It retains the stored destination, takes the lower budget, combines allergen exclusions and applies the stricter of the two diets. In the current policy, Jain foods form a subset of vegetarian foods, followed by eggetarian and then nonvegetarian eligibility. A test checks all 16 diet pairs against every dish. If future diets overlap without forming subsets, evaluate both policies independently. The same stored identity and policy must govern future carts and checkout.
 
 ### Current search data flow
 
@@ -75,11 +98,44 @@ See the [API examples](README.md#commerce-api) for field names, status codes and
 
 ## Data model
 
-PostgreSQL stores only restaurants and dishes as domain tables. Prisma keeps migration history separately. Zod checks the external source before insertion. Names such as `restaurant_id` match the source files.
+PostgreSQL stores five domain tables. Prisma keeps migration history separately. Zod checks the external source before insertion. Names such as `restaurant_id` match the source files. Each account is created with a profile. The database enforces at most one profile per user.
 
 ```mermaid
 erDiagram
   RESTAURANTS ||--o{ DISHES : offers
+  USERS ||--o| USER_PROFILES : owns
+  USERS ||--o{ ACCESS_TOKENS : authenticates
+  USERS {
+    uuid id PK
+    text name
+    text email UK
+    text passwordHash
+    AccountType accountType
+    timestamptz createdAt
+    timestamptz updatedAt
+  }
+  USER_PROFILES {
+    uuid id PK
+    uuid userId FK,UK
+    text address
+    City city
+    float8 lat
+    float8 lng
+    Diet diet
+    AllergenArray allergens
+    integer budget
+    timestamptz createdAt
+    timestamptz updatedAt
+  }
+  ACCESS_TOKENS {
+    uuid id PK
+    uuid userId FK
+    char digest UK
+    TokenPurpose purpose
+    timestamptz expiresAt
+    timestamptz createdAt
+    timestamptz revokedAt
+  }
   RESTAURANTS {
     text id PK
     text name
@@ -111,7 +167,9 @@ erDiagram
 | --- | --- | --- |
 | Restaurant | String `id`, name, city, cuisine, description, coordinates, rating, hours, open flag and price band | One restaurant can have many dishes. Descriptions are untrusted text. |
 | Dish | String `id`, `restaurant_id`, name, `veg_type`, Jain flag, spice level, allergen labels, price, preparation time and rating | Each dish references an existing restaurant. IDs retain leading zeros. |
-| Dietary profile | Diet and an array of excluded allergen labels | Input to the policy. An intent profile adds a city and an optional budget. |
+| User | UUID, name, type, timestamps and optional login credentials | Only registered users have a normalised email and a password hash. |
+| UserProfile | Unique owner, optional address, city, optional coordinate pair, diet, exclusions and budget | A positive integer budget, paired in-range coordinates and valid allergen labels are enforced in SQL. |
+| AccessToken | Owner, unique digest, purpose, creation, expiry and optional revocation time | Each credential has its own lifetime. The database checks digest format and timestamp ordering. |
 | Sample intent | Numeric `id`, profile and request text | The validation loader checks `expect` and discards it. Search works without the intent file. |
 | Search result | `locationSource` and restaurant groups, each containing matching dishes with `totalPrice` and `etaMinutes` | Each total covers the requested portions of one dish. |
 | Policy decision | `allowed`, plus a reason when blocked and a list of conflicts for allergen rejections | A result computed from one dish and profile. |
@@ -126,6 +184,14 @@ Text IDs retain their original prefixes and leading zeros. The foreign key restr
 | `dishes_pkey` | Unique original dish IDs and deterministic identity for seed retries. |
 | `restaurants_city_is_open_idx` | The leading city supports today's city lookup. Both columns can serve availability queries. The search centroid uses all restaurants in that city. |
 | `dishes_restaurant_id_id_idx` | Fetch one menu or many related menus by restaurant ID in stable dish ID order. Also supports the foreign key. |
+| Account UUID primary keys | Identify a user, profile or individual credential independently of editable fields. |
+| `users_email_key` | Prevent duplicate registered email addresses. Multiple evaluation accounts can have null email. |
+| `user_profiles_userId_key` | Fetch a profile by owner and enforce one-to-one ownership. |
+| `access_tokens_digest_key` | Locate a credential without storing the raw secret. |
+| `access_tokens_userId_purpose_createdAt_idx` | List personal tokens by owner and purpose in creation order. |
+| `access_tokens_expiresAt_idx` | Support expiry range queries for future retention tasks. |
+
+The second migration is an additive transaction. It reuses `City` and `Allergen`, adds `AccountType`, `Diet` and `TokenPurpose` and leaves the catalogue untouched. Both new foreign keys restrict owner deletion. Database integration tests use a transaction per account test and deliberately roll it back, including on success.
 
 Prisma's ESM TypeScript generator writes under `src/generated/prisma`. The build compiles those files into `dist`. `prisma.config.ts` points administration at the direct connection. The server uses the pooled connection. No query or raw connection error is written to request logs.
 
@@ -133,14 +199,14 @@ The initial migration creates the enum types, tables, indexes and foreign key in
 
 ## Future contract
 
-Reserve `POST /api/eval/token` and the authenticated MCP endpoint `/mcp`. Genie and external assistants must share these tools with their exact names.
+`POST /api/eval/token` is implemented. The future authenticated endpoint `/mcp` will accept bearer credentials. Genie and external assistants must share these tools with their exact names.
 
 ```text
 search_restaurants   get_menu       add_to_cart   view_cart
 preview_order        place_order    track_order   cancel_order
 ```
 
-Later migrations can add authentication, bearer tokens, user profiles, preference memory, per-user carts, group ordering, expiring one-time confirmation IDs, orders and price snapshots. Status events, restaurant and delivery-partner incidents, Genie Rescue and AI evaluation records belong to later phases. No such tables, endpoints or tools are implemented yet.
+Later migrations can link preference memory, per-user carts, group ordering, expiring one-time confirmation IDs, orders and price snapshots to the authenticated user ID. Status events, restaurant and delivery-partner incidents, Genie Rescue and AI evaluation records belong to later phases.
 
 ## Proposed request flow
 
@@ -160,6 +226,9 @@ Later migrations can add authentication, bearer tokens, user profiles, preferenc
 
 | Choice | Benefit | Cost or limit |
 | --- | --- | --- |
+| Opaque database credentials | Revocation and profile edits take effect on the next authenticated request. | Each authenticated request needs a database lookup. Expired tokens and evaluation accounts have no cleanup job yet. |
+| Per-process IP limits | Per minute, registration and login share 30 attempts, personal token creation gets 10, and evaluation gets an independent 600. | Limits restart with the process. Multiple servers need shared counters. Verify trusted proxy settings before relying on client IPs behind a load balancer. |
+| Strict cookies and explicit browser origins | Reduces unintended cross-site access. | A frontend hosted on a different site would need a fresh review of cookie and CSRF settings. |
 | Keep JSON for explicit development | Repeatable tests without database credentials. | The JSON snapshot needs a restart to pick up changes. |
 | Query PostgreSQL by city with related dishes | Preserves the existing search rules and avoids N+1 queries. | A large city still returns all local dishes before ranking. Future scaling may require more database filtering. |
 | Use counts for readiness | A single round trip checks both tables and six cities. | The fixed counts target v1. Change them deliberately for a later catalogue version. |

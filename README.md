@@ -2,7 +2,7 @@
 
 A solo project for the India AI Open, AI Engineer Round 2 competition. The goal is a conversational food-ordering assistant that can search menus and respect a user's dietary restrictions.
 
-**Phase 3 adds PostgreSQL persistence through Prisma ORM 7.** The read-only Express API uses PostgreSQL by default. An explicit JSON mode keeps local development and isolated tests independent of a database. Both modes share the same TypeScript search, pricing, delivery and dietary rules.
+**Phase 4 adds accounts, profiles, browser sessions and bearer tokens.** The Express API uses PostgreSQL and Prisma ORM 7 by default. Use PostgreSQL for the competition deployment. Explicit JSON mode supports offline catalogue browsing and public search. Account routes and authenticated search return 503 in that mode. Both repositories use the same TypeScript search, pricing, delivery and dietary rules.
 
 ## Quick start
 
@@ -50,7 +50,25 @@ npm.cmd run db:generate
 npm.cmd run db:check
 ```
 
-After confirming the target and reviewing the SQL under `prisma/migrations`, apply the migration and import the catalogue.
+### Upgrade a seeded Phase 3 database
+
+Run the preflight above first. For this project alone, expect three public tables including Prisma history and one migration before the upgrade. Review [the accounts migration](prisma/migrations/20261223010000_accounts/migration.sql). It only adds account types, tables, constraints and indexes. Run the following in PowerShell with both URLs configured for the same development branch. The integration tests require the two menu files and roll back their test writes.
+
+```powershell
+npm.cmd run db:deploy
+if ($LASTEXITCODE) { throw 'Migration failed' }
+npm.cmd run db:check
+if ($LASTEXITCODE) { throw 'Database check failed' }
+npm.cmd run db:verify
+if ($LASTEXITCODE) { throw 'Catalogue check failed' }
+npm.cmd run test:db
+```
+
+Expect six public tables including Prisma history and two migration records after upgrade. Skip seeding on an existing verified branch. Run a token request as well as the catalogue readiness check before opening the deployment to evaluators.
+
+### New empty database only
+
+After confirming the target and reviewing the SQL under `prisma/migrations`, apply the migrations and import the catalogue.
 
 ```powershell
 npm.cmd run db:deploy
@@ -73,7 +91,7 @@ For a connection failure, check the selected endpoint and network first. `ENOTFO
 | `npm run db:migrate` or `npm run db:deploy` | Both apply existing reviewed migrations with `prisma migrate deploy`. Neither creates a migration, resets the database or needs a shadow database. |
 | `npm run db:seed` | Validate and insert the two official JSON arrays using the application connection. Requires insert permission. |
 | `npm run db:verify` | Read both tables independently and check v1 totals, field types, ID uniqueness and foreign keys without any JSON files. |
-| `npm run test:db` | Run eight tests against a migrated, seeded test database or Neon test branch. These require local menu JSON for comparison. The insert replay is always rolled back. |
+| `npm run test:db` | Run eight catalogue and twelve account tests against a migrated, seeded test database or Neon test branch. These require local menu JSON for comparison. Seed replay and account fixtures run in transactions that roll back. |
 | `npm run db:studio` | Start the administrative interface at `http://localhost:5555`. Keep it private and press Ctrl+C when finished. |
 
 Use the [Prisma 7 client generator](https://www.prisma.io/docs/orm/v7/prisma-schema/overview/generators), [migration deployment](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/development-and-production) and [explicit seed workflow](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/seeding) for maintenance. Preserve applied migration files. Future changes belong in new reviewed migrations.
@@ -91,6 +109,11 @@ Copy `.env.example` only when you have no existing `.env`. Shell variables take 
 | `DATASET_DIR` | Defaults to `data/twiggy_genie_v1`. Use an absolute path or a path relative to the project root. |
 | `CORS_ORIGINS` | Comma-separated exact origins, for example `http://localhost:5173,http://localhost:4173`. Omit trailing slashes. Empty grants no cross-origin browser access. |
 | `NODE_ENV` | Set to `production` for deployment. The API suppresses stack traces in JSON responses in every mode. |
+| `SESSION_TTL_HOURS` | Browser login lifetime, default 24 hours. |
+| `EVAL_TOKEN_TTL_HOURS` | Evaluator bearer lifetime, default 48 hours. |
+| `MCP_TOKEN_TTL_HOURS` | Personal bearer lifetime, default 720 hours (30 days). |
+
+Each lifetime accepts whole hours from 1 through 8,760 and applies to newly issued credentials. Production browser access needs HTTPS and an exact frontend origin in `CORS_ORIGINS`, including the scheme and any nonstandard port. Keep the frontend and API on the same site for strict cookies.
 
 ### Fresh deployment with a previously seeded database
 
@@ -115,13 +138,13 @@ If a check fails, look for the file name, field path or record ID in the error. 
 | --- | --- |
 | `npm run typecheck` | Checks the source and test files using strict TypeScript. Writes no JavaScript. |
 | `npm run validate:dataset` | Reads all three JSON files and verifies their structure and relationships. |
-| `npm test` | Runs 14 catalogue, 13 policy, 11 service, 21 Supertest API and 2 readiness tests. |
+| `npm test` | Runs 14 catalogue, 13 policy, 11 service, 21 Supertest API, 2 readiness and 8 account tests without database access. |
 | `npm run build` | Compiles the production JavaScript without test files. |
 | `npm run check` | Runs the four commands above in order. Stops on the first failure. |
 | `npm run dev` | Starts the Express API with automatic restarts on source changes. |
 | `npm start` | Starts the compiled server after a build. |
 
-A successful isolated check reports **120 restaurants, 6 cities, 3,000 dishes, 40 sample intents and 61 passing tests**. The separate database suite covers eight more cases. Running conversations against sample intents remains future work.
+A successful isolated check reports **120 restaurants, 6 cities, 3,000 dishes, 40 sample intents and 69 passing tests**. The separate database suite covers 20 more cases. Running conversations against sample intents remains future work.
 
 ## Commerce API
 
@@ -192,7 +215,96 @@ Send uncompressed JSON up to 32 KiB. The API returns 400 for invalid fields, mal
 {"error":{"code":"RESTAURANT_NOT_FOUND","message":"Restaurant not found"}}
 ```
 
-Validation errors can include `error.issues` with field paths and issue codes. Requests are logged by method, route template, status and elapsed time. Logs omit user input, headers and credentials. Helmet sets response headers. CORS controls browser access. The routes are public and have no authentication.
+Validation errors can include `error.issues` with field paths and issue codes. Requests are logged by method, route template, status and elapsed time. Logs omit user input, headers and credentials. Helmet sets response headers. CORS controls browser access. Catalogue browsing and anonymous search remain public.
+
+## Authentication and profiles
+
+Run the PostgreSQL server with `npm.cmd run dev` after migration. For a deployed API, use HTTPS. All requests with bodies use JSON. Account responses use `Cache-Control: no-store`. Registration and login are separate steps.
+
+| Endpoint | Successful result and access |
+| --- | --- |
+| `POST /api/auth/register` | Public. Supply `name`, `email`, `password` and `profile`. 201 with `data` containing `id`, `name`, `email`, `accountType` and `profile`. |
+| `POST /api/auth/login` | Public. Send `email` and `password`. 200 with `data.user`, `data.expiresAt` and an HttpOnly session cookie. |
+| `GET /api/auth/me` | Cookie or bearer. 200 with the current user and nested profile in `data`. |
+| `POST /api/auth/logout` | Cookie or bearer. Empty request. Revokes only the current credential, clears a session cookie when used and returns 204. |
+| `GET /api/profile` | Cookie or bearer. 200 with `name` and profile fields together in `data`. |
+| `PATCH /api/profile` | Session or evaluation bearer. Send one or more editable fields directly. 200 with the updated profile. |
+| `POST /api/eval/token` | Public. 200 with a newly issued token as the only top-level key. |
+| `POST /api/auth/mcp-tokens` | Registered session less than ten minutes old. Empty request. 201 with `data.token` and metadata. Save the bearer securely now. |
+| `GET /api/auth/mcp-tokens` | Registered session. 200 with metadata for the owner's personal tokens, including revoked ones. Fields are `id`, `createdAt`, `expiresAt` and `revokedAt`. |
+| `DELETE /api/auth/mcp-tokens/:tokenId` | Registered session. Use the metadata UUID. 204 on revocation. Unknown, already revoked and other users' IDs return 404. |
+
+Strict schemas reject unexpected fields such as `userId` and `role`. Invalid input returns 400, duplicate email returns 409 and incorrect credentials return 401. A disallowed operation or browser origin returns 403. An exceeded request limit returns 429 with `Retry-After`.
+
+### Evaluator contract
+
+Send `POST /api/eval/token` directly, with no prior login. The evaluator can use the following complete body.
+
+```json
+{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
+```
+
+The HTTP 200 response has exactly this shape. The string below represents the newly generated secret.
+
+```json
+{"token":"generated_bearer_token"}
+```
+
+Every successful call creates a separate account, even for identical input. Supply `city` (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune), `diet` and an `allergens` array. See [diet rules](#diet-rules) for the exact labels. Registration uses the same profile. A missing budget defaults to ₹500 for either account type. A supplied budget must be positive whole rupees. Address and a complete `coordinates` pair are optional. City-only profiles use the existing restaurant centroid for delivery estimates.
+
+Use `Authorization: Bearer <token>` for each protected request. The following PowerShell example keeps the credential out of the console. It creates a persistent evaluation account, so use a development branch for manual testing.
+
+```powershell
+$base = 'http://127.0.0.1:3000'
+$sample = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$issued = Invoke-RestMethod "$base/api/eval/token" -Method Post -ContentType 'application/json' -Body $sample
+$headers = @{ Authorization = "Bearer $($issued.token)" }
+try {
+  (Invoke-RestMethod "$base/api/auth/me" -Headers $headers).data.accountType
+  $query = '{"filters":{"minSpiceLevel":4,"priceBelow":300,"maxEtaMinutes":30},"sortBy":"fastestDelivery"}'
+  $result = Invoke-RestMethod "$base/api/search" -Headers $headers -Method Post -ContentType 'application/json' -Body $query
+  $result.pagination
+} finally {
+  Invoke-RestMethod "$base/api/auth/logout" -Headers $headers -Method Post
+  Remove-Variable issued, headers
+}
+```
+
+### Registered browser account
+
+Emails are trimmed and lowercased. Choose a password of 15–128 characters. The API stores a salted Argon2id hash. Use a test address on your development branch. This PowerShell example prompts privately and keeps the cookie in memory. The account persists after logout.
+
+```powershell
+$base = 'http://127.0.0.1:3000'
+$email = Read-Host 'Test email'
+$secret = Read-Host 'Test password' -AsSecureString
+$login = @{ email = $email; password = [System.Net.NetworkCredential]::new('', $secret).Password }
+$signup = $login + @{
+  name = 'Example user'
+  profile = @{ city = 'Bengaluru'; diet = 'veg'; allergens = @('peanut'); budget = 500 }
+}
+try {
+  $registered = Invoke-RestMethod "$base/api/auth/register" -Method Post -ContentType 'application/json' -Body ($signup | ConvertTo-Json -Depth 4)
+  $signedIn = Invoke-RestMethod "$base/api/auth/login" -Method Post -ContentType 'application/json' -Body ($login | ConvertTo-Json) -SessionVariable browser
+} finally {
+  Remove-Variable login, signup, secret
+}
+$csrf = @{ 'X-Genie-CSRF' = '1' }
+$updated = Invoke-RestMethod "$base/api/profile" -Method Patch -WebSession $browser -Headers $csrf -ContentType 'application/json' -Body '{"address":"Example delivery address"}'
+$updated.data.city
+$personal = Invoke-RestMethod "$base/api/auth/mcp-tokens" -Method Post -WebSession $browser -Headers $csrf
+$id = $personal.data.id
+Remove-Variable personal
+Invoke-RestMethod "$base/api/auth/mcp-tokens/$id" -Method Delete -WebSession $browser -Headers $csrf
+Invoke-RestMethod "$base/api/auth/logout" -Method Post -WebSession $browser -Headers $csrf
+Remove-Variable browser
+```
+
+Browsers should use `credentials: "include"`. For cookie-authenticated profile changes, token issuance, token revocation and logout, send `X-Genie-CSRF: 1`. This custom header and the configured origin check work alongside `SameSite=Strict`. Production adds `Secure` and uses the `__Host-` prefix. Login returns the session credential only through the cookie. Personal tokens can read the profile and search on behalf of the user. They cannot edit the profile or manage more tokens.
+
+Patch fields are `name`, `address`, `city`, `coordinates`, `diet`, `allergens` and `budget`. Omitted fields stay unchanged. Send `null` to clear an address or coordinates. Changing city clears previous coordinates unless a new pair is supplied. An explicit allergen array replaces the old one.
+
+An authenticated `POST /api/search` accepts `{}` or the usual filters and an optional partial `profile`. The server reads the saved city and coordinates, enforces the more restrictive diet and lower budget, and combines all allergen exclusions. Update the profile to change the destination. Invalid or expired credentials return 401 even when a public profile is supplied. The CLI and anonymous HTTP searches still require a complete profile.
 
 ## Search from the command line
 
@@ -264,10 +376,11 @@ The seven v1 labels are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` a
 | Catalogue and rules | PostgreSQL, Prisma ORM 7, JSON adapter, TypeScript, Zod and deterministic policy | Live availability updates and restaurant incidents |
 | Developer tools | npm, Node's test runner, `tsx`, Supertest | End-to-end intent evaluation |
 | User interface | Command-line validation | React, TypeScript, Vite, Tailwind CSS |
-| Backend | Express 5, Helmet, CORS, dotenv, selectable repositories, readiness, search, pricing and delivery | Cart, orders, authentication and Server-Sent Events |
+| Backend | Express 5, Helmet, CORS, dotenv, selectable repositories, readiness, search, pricing and delivery | Cart, orders and Server-Sent Events |
+| Identity | Argon2id, cookie sessions, profiles, evaluation tokens and personal bearer tokens | Account recovery, token retention jobs and shared rate limiting |
 | Model integration | None | Official MCP TypeScript SDK and an LLM with tool calling |
 
-The API is read-only. The future Genie agent and external AI assistants will use the same MCP tools to reach these endpoints. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
+Catalogue operations remain read-only. The future Genie agent and external AI assistants will use the same MCP tools. The `/mcp` server is still planned. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
 
 ## AI usage log
 
@@ -277,5 +390,6 @@ The API is read-only. The future Genie agent and external AI assistants will use
 | 2026-12-22 | OpenAI Codex | Added Phase 2 menu search, delivery and pricing services, isolated evaluation data, and wrote tests and usage examples. | Ran the combined search from PowerShell and the full check suite. |
 | 2026-12-22 | OpenAI Codex | Implemented Phase 2B Express routes, configuration, repository, middleware, search extensions, tests and documentation. | Ran all 59 tests, compiled the server and exercised development and production endpoints with PowerShell. |
 | 2026-12-23 | OpenAI Codex | Added Prisma 7, catalogue migration, transactional seeding, database verification, PostgreSQL repository, readiness and parity tests. | Verified 61 isolated tests and 8 database tests with PostgreSQL 17 locally. Verified a clean build and production startup without dataset files. Neon DNS blocked the remote run. |
+| 2026-12-23 | OpenAI Codex | Added Phase 4 migration, Argon2id authentication, profiles, evaluation and personal tokens, authenticated search, tests and documentation. Reused a loopback connection after intermittent Windows socket resets. | Verified 69 isolated tests, 20 PostgreSQL tests and 19 compiled HTTP requests on an isolated PostgreSQL 17 instance. Prisma reported no schema difference. The configured Neon host did not resolve from this environment, so its Phase 4 migration remains pending. |
 
 The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. No model is called at runtime.

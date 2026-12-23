@@ -5,6 +5,8 @@ import type { MenuRepository } from "../repository.js";
 import { matchesRestaurant, publicRestaurant, restaurantFilters } from "../services/restaurants.js";
 import { searchMenu, searchRequestSchema } from "../services/search.js";
 import { HttpError } from "./middleware.js";
+import { currentIdentity } from "../auth/http.js";
+import { restrictedProfile } from "../auth/profile.js";
 
 const noQuery = z.strictObject({});
 const page = z.int().min(1).max(1_000_000);
@@ -30,6 +32,7 @@ const menuQuery = z.strictObject({
 });
 
 const searchBody = searchRequestSchema.extend({ page: page.default(1), limit: limit.default(25) });
+const signedInSearch = searchBody.extend({ profile: searchBody.shape.profile.partial().optional() });
 
 function paginate<T>(rows: T[], options: { page: number; limit: number }) {
   const { page, limit } = options;
@@ -97,9 +100,14 @@ export function controllers(repository: MenuRepository) {
       if (req.is("application/json") === false) {
         throw new HttpError(415, "UNSUPPORTED_MEDIA", "Use application/json");
       }
-      const body = searchBody.parse(req.body);
-      const menu = await repository.getMenu(body.profile.city);
-      const result = searchMenu(menu, body.profile, body.filters, body.sortBy);
+      const stored = currentIdentity(res)?.user.profile;
+      const body = stored ? signedInSearch.parse(req.body) : searchBody.parse(req.body);
+      const profile = stored ? restrictedProfile({
+        city: stored.city, coordinates: stored.coordinates ?? undefined,
+        diet: stored.diet, allergens: stored.allergens, budget: stored.budget,
+      }, body.profile) : searchBody.shape.profile.parse(body.profile);
+      const menu = await repository.getMenu(profile.city);
+      const result = searchMenu(menu, profile, body.filters, body.sortBy);
       const { items, pagination } = paginate(result.restaurants, body);
       res.json({ data: { locationSource: result.locationSource, restaurants: items }, pagination });
     },
