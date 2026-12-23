@@ -8,11 +8,26 @@ dotenv.config({ path: resolve(root, ".env"), quiet: true });
 
 export const datasetDirectory = resolve(root, process.env.DATASET_DIR || "data/twiggy_genie_v1");
 
+export function databaseUrl(key: "DATABASE_URL" | "DIRECT_URL") {
+  const value = process.env[key];
+  if (!value || !URL.canParse(value)) throw new Error(`Invalid ${key}`);
+  const url = new URL(value);
+  if (!["postgresql:", "postgres:"].includes(url.protocol) || !url.hostname || url.pathname.length < 2) {
+    throw new Error(`Invalid ${key}`);
+  }
+  // The pg driver verifies both server identity and certificate chain for remote hosts.
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+    url.searchParams.set("sslmode", "verify-full");
+  }
+  return url;
+}
+
 const origin = z.url({ protocol: /^https?$/ }).refine((value) => new URL(value).origin === value);
 
 export function serverConfig() {
   const origins = process.env.CORS_ORIGINS?.split(",").map((item) => item.trim()).filter(Boolean);
   return {
+    dataSource: z.enum(["postgres", "json"]).parse(process.env.DATA_SOURCE || "postgres"),
     port: z.coerce.number().int().min(1).max(65535).parse(process.env.PORT || 3000),
     corsOrigins: z.array(origin).parse(origins ?? []),
   };

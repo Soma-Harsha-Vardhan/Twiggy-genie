@@ -2,7 +2,7 @@
 
 ## Implemented scope
 
-Phase 2B implements an Express 5 Commerce API and local CLI tools. The five HTTP routes cover health, restaurant discovery, menu browsing and structured dish search. PostgreSQL, Prisma, authentication, checkout, the MCP server, the agent and the frontend remain planned.
+Phase 3 implements two interchangeable catalogue repositories, Prisma ORM 7 migrations, transactional seeding and database verification. The Express API offers six routes for liveness, readiness, restaurant discovery, menu browsing and structured search. Authentication, checkout, the MCP server, the agent and the frontend remain planned.
 
 ## System design
 
@@ -15,9 +15,15 @@ flowchart TB
     loader --> cli["Validation CLI"]
     samples["Sample intents"] --> validation["Validate and discard expected outcomes"]
     validation --> cli
-    loader --> repo["In-memory JSON repository"]
+    loader --> json["In-memory JSON repository"]
+    loader --> seed["Explicit seed transaction"]
+    seed --> db[("PostgreSQL")]
+    migrations["Prisma migrations"] -->|Direct connection| db
+    postgres["Prisma repository"] -->|Pooled connection| db
     api["Express Commerce API"] --> routes["Routes and controllers"]
-    routes --> repo
+    routes --> repo["MenuRepository"]
+    repo -->|DATA_SOURCE=json| json
+    repo -->|DATA_SOURCE=postgres| postgres
     routes --> search["Menu search"]
     repo --> search
     input["Search CLI"] --> search
@@ -33,24 +39,23 @@ flowchart TB
     agent <-->|Tool calling| llm["LLM"]
     agent -->|MCP| mcp["Shared MCP tool server"]
     external["External AI assistants"] -->|MCP| mcp
-    prisma["Prisma repository"] --> db[("PostgreSQL")]
   end
 
   mcp -.->|HTTP| api
-  routes -.->|Future repository implementation| prisma
 ```
 
 ## HTTP lifecycle and module boundaries
 
-1. `src/config.ts` loads optional dotenv values without replacing shell overrides. Both the source and compiled code resolve the menu relative to the project root. `src/server.ts` validates configuration, builds the repository and starts listening only after menu validation succeeds. SIGINT and SIGTERM drain connections for up to ten seconds.
-2. `src/repository.ts` implements `MenuRepository` with a validated snapshot and a restaurant ID index. The asynchronous interface supplies restaurant rows, a single record, a menu by restaurant and the full search input. No request reads a file. A Prisma adapter can provide the same methods without changing policy or search calculations.
+1. `src/config.ts` loads optional dotenv values without replacing shell overrides. `src/server.ts` validates configuration and constructs exactly one repository. In PostgreSQL mode Prisma connects on demand. Liveness stays independent of database availability. A missing or malformed connection setting fails startup. SIGINT and SIGTERM drain HTTP connections, then disconnect Prisma.
+2. `src/repository.ts` defines `MenuRepository` and the explicit JSON adapter. `src/db/client.ts` creates one shared Prisma client using `@prisma/adapter-pg` and a pool capped at five connections per server process. `src/db/repository.ts` implements the same asynchronous methods using PostgreSQL. Neither implementation reads files per request. Database errors never select the JSON adapter.
 3. `src/app.ts` creates the app without opening a port. It sets Helmet headers, JSON escaping, an origin allowlist for browsers, safe request logging and a 32 KiB JSON limit. Tests pass the app directly to Supertest.
 4. `src/http/routes.ts` binds the public paths to `src/http/controllers.ts`. Controllers validate inputs with Zod, invoke the repository and services, then paginate the ordered results. `src/services/restaurants.ts` shares restaurant filtering and selects public restaurant fields explicitly.
 5. `src/http/middleware.ts` returns JSON errors for invalid requests, missing resources and unexpected failures. Request logs contain only the method, route template, HTTP status and elapsed time. Neither logs nor error responses include stack traces, raw bodies or credentials.
 
 | API path | Current responsibility |
 | --- | --- |
-| `GET /health` | Report successful startup. |
+| `GET /health` | Report that the Express process is alive. |
+| `GET /health/ready` | Verify the JSON snapshot, or count restaurants, cities and dishes in one SQL statement. Return 503 for an incomplete or unreachable catalogue. |
 | `GET /api/restaurants` | Browse available or closed restaurants using location, availability, name, cuisine and rating. |
 | `GET /api/restaurants/:restaurantId` | Resolve an official ID and return public fields. |
 | `GET /api/restaurants/:restaurantId/menu` | Browse a restaurant's dishes with sorting and pagination. |
@@ -60,7 +65,7 @@ See the [API examples](README.md#commerce-api) for field names, status codes and
 
 ### Current search data flow
 
-1. `loadMenu()` reads restaurants and dishes. Zod checks field types, counts, ranges and labels. The loader then checks city coverage, ID uniqueness and references. Only the separate `loadCatalogue()` path reads `intents.json` for validation.
+1. The JSON path uses `loadMenu()` to validate both files. The PostgreSQL path fetches the profile city's restaurants and their dishes in a batched relation query, avoiding one query per restaurant. The query includes closed locations to keep the city fallback identical. Rows are ordered by original IDs. Only the separate `loadCatalogue()` path reads `intents.json` for validation.
 2. `searchMenu(menu, profile, filters)` validates the request. It adds request-specific exclusions to the profile restrictions. Invalid inputs fail before searching.
 3. `resolveDestination()` prefers the supplied latitude and longitude. For a city-only profile it averages all restaurant latitudes and longitudes in that city before filtering. This estimate stays fixed across dietary, budget and availability changes for the same v1 data.
 4. The service indexes open restaurants in the profile city by ID after checking restaurant name, cuisine and rating. For each dish it finds the parent and calls `checkDish()`. A declared allergen wins over a diet mismatch. The same dish must meet the name, rating, Jain flag and spice constraints.
@@ -70,7 +75,37 @@ See the [API examples](README.md#commerce-api) for field names, status codes and
 
 ## Data model
 
-The current model lives in memory. Zod schemas define the accepted JSON structure. Names such as `restaurant_id` match the source files.
+PostgreSQL stores only restaurants and dishes as domain tables. Prisma keeps migration history separately. Zod checks the external source before insertion. Names such as `restaurant_id` match the source files.
+
+```mermaid
+erDiagram
+  RESTAURANTS ||--o{ DISHES : offers
+  RESTAURANTS {
+    text id PK
+    text name
+    City city
+    text cuisine
+    text description
+    float8 lat
+    float8 lng
+    float8 rating
+    text open_hours
+    boolean is_open
+    integer price_band
+  }
+  DISHES {
+    text id PK
+    text restaurant_id FK
+    text name
+    VegType veg_type
+    boolean jain_friendly
+    integer spice_level
+    AllergenArray allergens
+    integer price
+    integer prep_minutes
+    float8 rating
+  }
+```
 
 | Record | Identity and fields | Relationship or purpose |
 | --- | --- | --- |
@@ -81,7 +116,31 @@ The current model lives in memory. Zod schemas define the accepted JSON structur
 | Search result | `locationSource` and restaurant groups, each containing matching dishes with `totalPrice` and `etaMinutes` | Each total covers the requested portions of one dish. |
 | Policy decision | `allowed`, plus a reason when blocked and a list of conflicts for allergen rejections | A result computed from one dish and profile. |
 
-For PostgreSQL, the proposed primary keys are the original restaurant and dish IDs. A foreign key would enforce the same restaurant reference check as the loader. A future cart would contain line items with dish IDs and quantities. A confirmed order would keep a snapshot of item prices so later menu changes cannot rewrite order history. These tables and migrations remain planned.
+### Integrity, seeding and indexes
+
+Text IDs retain their original prefixes and leading zeros. The foreign key restricts removal or renaming of a referenced restaurant. Neither name column is unique. PostgreSQL enums represent the six cities, three dish categories and seven allergen labels. The native `Allergen[]` column preserves label order and accepts empty arrays. A missing list or a null element fails validation. Integer rupees avoid rounding during quantity calculations. Check constraints enforce positive price and preparation time, spice 0–5, valid ratings, coordinates, price bands and ID formats.
+
+| Index | Purpose |
+| --- | --- |
+| `restaurants_pkey` | Unique ID and fast detail lookups. |
+| `dishes_pkey` | Unique original dish IDs and deterministic identity for seed retries. |
+| `restaurants_city_is_open_idx` | The leading city supports today's city lookup. Both columns can serve availability queries. The search centroid uses all restaurants in that city. |
+| `dishes_restaurant_id_id_idx` | Fetch one menu or many related menus by restaurant ID in stable dish ID order. Also supports the foreign key. |
+
+Prisma's ESM TypeScript generator writes under `src/generated/prisma`. The build compiles those files into `dist`. `prisma.config.ts` points administration at the direct connection. The server uses the pooled connection. No query or raw connection error is written to request logs.
+
+The initial migration creates the enum types, tables, indexes and foreign key in a transaction. Both deployment commands apply reviewed migration files. The seed checks the official v1 totals and labels before writing. Two `createMany` operations insert parents first and skip existing IDs. The same transaction reads both tables and compares every field with the source. Unexpected existing data causes a rollback. The independent verifier reads tables separately to detect missing references and validates all fields through Zod. Readiness uses cheaper counts and cannot prove complete field equality.
+
+## Future contract
+
+Reserve `POST /api/eval/token` and the authenticated MCP endpoint `/mcp`. Genie and external assistants must share these tools with their exact names.
+
+```text
+search_restaurants   get_menu       add_to_cart   view_cart
+preview_order        place_order    track_order   cancel_order
+```
+
+Later migrations can add authentication, bearer tokens, user profiles, preference memory, per-user carts, group ordering, expiring one-time confirmation IDs, orders and price snapshots. Status events, restaurant and delivery-partner incidents, Genie Rescue and AI evaluation records belong to later phases. No such tables, endpoints or tools are implemented yet.
 
 ## Proposed request flow
 
@@ -101,11 +160,13 @@ For PostgreSQL, the proposed primary keys are the original restaurant and dish I
 
 | Choice | Benefit | Cost or limit |
 | --- | --- | --- |
-| Validate JSON once before listening | Each request uses the same in-memory catalogue. Invalid data fails startup. | Data changes require a restart. A later database repository can fetch current rows. |
+| Keep JSON for explicit development | Repeatable tests without database credentials. | The JSON snapshot needs a restart to pick up changes. |
+| Query PostgreSQL by city with related dishes | Preserves the existing search rules and avoids N+1 queries. | A large city still returns all local dishes before ranking. Future scaling may require more database filtering. |
+| Use counts for readiness | A single round trip checks both tables and six cities. | The fixed counts target v1. Change them deliberately for a later catalogue version. |
 | Use strict TypeScript and Zod | TypeScript checks program code. Zod checks data that arrives at runtime. | New dataset versions may require schema changes, especially for new labels and counts. |
 | Store seen IDs in sets | Detects duplicates and checks references in a single pass over each collection on average | Uses extra memory proportional to the number of IDs. |
 | Keep the policy deterministic | Each rejection has a reason that can be reproduced in a unit test | The rules depend on structured labels and explicit diet definitions. |
 | Estimate delivery locally | City-only profiles work offline with repeatable results. Real coordinates take priority. | Restaurant distribution affects the fallback point. A fixed speed cannot model roads or traffic. |
-| Filter each dish before grouping | Every result has at least one dish satisfying all constraints at once. | A full menu scan is appropriate for 3,000 dishes. Larger catalogues may need database filtering. |
+| Filter each dish before grouping | Every result has at least one dish satisfying all constraints at once. | The application performs sorting and pagination in memory. |
 | Use real local records in tests | Verifies the exact competition IDs and data relationships | Tests require the official v1 files on each machine. |
 | Plan SSE for progress updates | A server can stream status to the browser over HTTP | Client actions still need separate requests. Reconnect handling is future work. |

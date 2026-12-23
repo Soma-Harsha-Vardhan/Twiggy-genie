@@ -1,13 +1,25 @@
 import { createApp } from "./app.js";
 import { serverConfig } from "./config.js";
 import { createJsonRepository } from "./repository.js";
+import { createDatabase } from "./db/client.js";
+import { createPostgresRepository } from "./db/repository.js";
 
 function start() {
-  const { port, corsOrigins } = serverConfig();
-  const repository = createJsonRepository();
+  const { port, corsOrigins, dataSource } = serverConfig();
+  const db = dataSource === "postgres" ? createDatabase() : undefined;
+  const repository = db ? createPostgresRepository(db) : createJsonRepository();
   const app = createApp(repository, { corsOrigins });
+  async function disconnect() {
+    try {
+      await db?.$disconnect();
+    } catch {
+      console.error("Database shutdown failed.");
+      process.exitCode = 1;
+    }
+  }
   const server = app.listen(port, () => console.log(`Twiggy Genie listening on port ${port}`));
   server.on("error", () => {
+    void disconnect();
     console.error("Unable to start HTTP server. Check PORT and whether it is in use.");
     process.exitCode = 1;
   });
@@ -19,7 +31,10 @@ function start() {
     console.log("Stopping HTTP server");
     const deadline = setTimeout(() => server.closeAllConnections(), 10_000);
     deadline.unref();
-    server.close(() => clearTimeout(deadline));
+    server.close(() => {
+      clearTimeout(deadline);
+      void disconnect();
+    });
   }
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
@@ -28,6 +43,6 @@ function start() {
 try {
   start();
 } catch {
-  console.error("Startup failed. Check PORT, CORS_ORIGINS and DATASET_DIR, then validate the menu files.");
+  console.error("Startup failed. Check the server configuration and selected data source.");
   process.exitCode = 1;
 }

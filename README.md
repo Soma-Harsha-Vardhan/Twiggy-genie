@@ -2,19 +2,20 @@
 
 A solo project for the India AI Open, AI Engineer Round 2 competition. The goal is a conversational food-ordering assistant that can search menus and respect a user's dietary restrictions.
 
-**Phase 2B delivers a read-only Express Commerce API.** Browse restaurants and menus, then search for dishes matching a user's dietary profile, spice range, budget and delivery deadline. The API and the command line share the same TypeScript services. No account, database or API key is required.
+**Phase 3 adds PostgreSQL persistence through Prisma ORM 7.** The read-only Express API uses PostgreSQL by default. An explicit JSON mode keeps local development and isolated tests independent of a database. Both modes share the same TypeScript search, pricing, delivery and dietary rules.
 
 ## Quick start
 
 Use Node.js 22.16.0 or newer with npm. Development was verified with Node.js 22.16.0, npm 11.12.1 and Git 2.47.0.windows.1 on Windows.
 
 1. Open a terminal in the project root, where `package.json` lives.
-2. Check the dataset layout below. If the official folder is already there, leave it unchanged.
-3. Install the versions recorded in `package-lock.json` and run all checks.
+2. For an offline walkthrough, use the official dataset layout below. If the folder is already there, leave it unchanged.
+3. Install dependencies, run the isolated checks and select JSON for this PowerShell session.
 
 ```powershell
 npm ci
 npm run check
+$env:DATA_SOURCE = 'json'
 npm run dev
 ```
 
@@ -34,29 +35,77 @@ data/twiggy_genie_v1/
   README.md
 ```
 
-The API loads and validates `restaurants.json` and `dishes.json` once at startup. Restart after replacing either file. The dataset validator and full test suite also require `intents.json`. The CSV files are unused.
+The JSON API loads and validates `restaurants.json` and `dishes.json` once at startup. The database seed and CLI search also use only these two files. Only offline validation and the isolated test suite require `intents.json`. Neither sample intents nor evaluation outcomes are stored in PostgreSQL. CSV files are unused.
+
+## Neon and Prisma setup
+
+1. In Neon's **Connect** panel select the intended branch, database and role. Copy the complete pooled connection string to `DATABASE_URL` in your private `.env`. Turn pooling off and copy the complete direct connection string for the same target to `DIRECT_URL`. A hostname alone cannot authenticate. Keep the provider's TLS options. Never paste credentials into commands, logs or version control.
+2. Set `DATA_SOURCE=postgres` in the private file or use the PowerShell override below. The server never falls back to JSON after a connection failure.
+3. Run these steps in order from a trusted machine with the official menu files. Stop on a failed command. Inspect the counts from `db:check` before the first deploy. A new public schema normally has zero tables and zero migration records. Investigate unrelated tables, conflicting objects or failed migrations before proceeding.
+
+```powershell
+$env:DATA_SOURCE = 'postgres'
+npm.cmd ci
+npm.cmd run db:generate
+npm.cmd run db:check
+```
+
+After confirming the target and reviewing the SQL under `prisma/migrations`, apply the migration and import the catalogue.
+
+```powershell
+npm.cmd run db:deploy
+npm.cmd run db:seed
+npm.cmd run db:seed
+npm.cmd run db:verify
+npm.cmd run test:db
+```
+
+The second seed should report zero new rows. Both bulk inserts run inside one transaction. Existing IDs are skipped, then all fields are compared with the validated source before commit. A mismatch rolls back the transaction. The seed never updates or deletes pre-existing records. The application never seeds or migrates during startup.
+
+For a connection failure, check the selected endpoint and network first. `ENOTFOUND` indicates the hostname could not be resolved before authentication. A DNS refusal must be resolved on the network that runs the commands. Keep certificate verification enabled. The supplied admin commands omit raw connection details.
+
+### Database commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm run db:generate` | Generate the ESM TypeScript client under `src/generated/prisma`. No live connection is needed. |
+| `npm run db:check` | Run `SELECT 1` and inspect public table and migration counts via both connections. |
+| `npm run db:migrate` or `npm run db:deploy` | Both apply existing reviewed migrations with `prisma migrate deploy`. Neither creates a migration, resets the database or needs a shadow database. |
+| `npm run db:seed` | Validate and insert the two official JSON arrays using the application connection. Requires insert permission. |
+| `npm run db:verify` | Read both tables independently and check v1 totals, field types, ID uniqueness and foreign keys without any JSON files. |
+| `npm run test:db` | Run eight tests against a migrated, seeded test database or Neon test branch. These require local menu JSON for comparison. The insert replay is always rolled back. |
+| `npm run db:studio` | Start the administrative interface at `http://localhost:5555`. Keep it private and press Ctrl+C when finished. |
+
+Use the [Prisma 7 client generator](https://www.prisma.io/docs/orm/v7/prisma-schema/overview/generators), [migration deployment](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/development-and-production) and [explicit seed workflow](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/seeding) for maintenance. Preserve applied migration files. Future changes belong in new reviewed migrations.
 
 ### Configuration and production startup
 
-Defaults work for local development. For local overrides, copy `.env.example` to `.env` if you have no existing `.env`. Shell variables take precedence. Leave future database and model settings empty.
+Copy `.env.example` only when you have no existing `.env`. Shell variables take precedence. Leave the future model settings empty.
 
 | Variable | Behaviour |
 | --- | --- |
+| `DATA_SOURCE` | `postgres` by default, or `json` for explicit file-backed development. |
+| `DATABASE_URL` | Pooled application connection for PostgreSQL mode, verification, integration tests and seeding. |
+| `DIRECT_URL` | Direct connection for administration and migration deployment. The running API does not require it. |
 | `PORT` | Defaults to 3000. Accepts ports 1–65535, including the value supplied by a cloud host. |
 | `DATASET_DIR` | Defaults to `data/twiggy_genie_v1`. Use an absolute path or a path relative to the project root. |
 | `CORS_ORIGINS` | Comma-separated exact origins, for example `http://localhost:5173,http://localhost:4173`. Omit trailing slashes. Empty grants no cross-origin browser access. |
 | `NODE_ENV` | Set to `production` for deployment. The API suppresses stack traces in JSON responses in every mode. |
 
-For production run the following from the project root. Stop the development process first if reusing its port.
+### Fresh deployment with a previously seeded database
+
+Build from a clean checkout with development dependencies installed. No dataset or database credentials are required for compilation. Provide the pooled connection through the hosting environment's secret settings before startup. Stop the development server first if reusing its port.
 
 ```powershell
+npm ci
 npm run build
+$env:DATA_SOURCE = 'postgres'
 $env:NODE_ENV = 'production'
 $env:PORT = '3000'
 npm start
 ```
 
-The build writes JavaScript to `dist/`. Deploy that directory alongside `package.json`, `package-lock.json` and runtime dependencies installed with `npm ci --omit=dev`. Supply the two menu files separately through `DATASET_DIR`. The build never copies the dataset. Use Ctrl+C to stop the server. On SIGINT or SIGTERM it stops accepting connections and allows up to ten seconds for requests to finish.
+The build compiles the generated Prisma Client into `dist/`. Deploy that directory alongside `package.json`, `package-lock.json` and runtime dependencies installed with `npm ci --omit=dev`. Use `npm start` and configure your host's readiness probe for `/health/ready`. PostgreSQL deployments require no menu files. Run migrations separately with the full developer toolchain. Keep the direct connection out of the runtime environment. Ctrl+C, SIGINT or SIGTERM stops new connections and allows up to ten seconds for requests to finish before closing the pool.
 
 If a check fails, look for the file name, field path or record ID in the error. Confirm that you have the original v1 files and the right directory. Keep the official data unchanged.
 
@@ -66,13 +115,13 @@ If a check fails, look for the file name, field path or record ID in the error. 
 | --- | --- |
 | `npm run typecheck` | Checks the source and test files using strict TypeScript. Writes no JavaScript. |
 | `npm run validate:dataset` | Reads all three JSON files and verifies their structure and relationships. |
-| `npm test` | Runs 14 catalogue, 13 policy, 11 service and 21 Supertest API tests. |
+| `npm test` | Runs 14 catalogue, 13 policy, 11 service, 21 Supertest API and 2 readiness tests. |
 | `npm run build` | Compiles the production JavaScript without test files. |
 | `npm run check` | Runs the four commands above in order. Stops on the first failure. |
 | `npm run dev` | Starts the Express API with automatic restarts on source changes. |
 | `npm start` | Starts the compiled server after a build. |
 
-A successful check reports **120 restaurants, 6 cities, 3,000 dishes, 40 sample intents and 59 passing tests**. The intents are validated as records. Running conversations against them is future work.
+A successful isolated check reports **120 restaurants, 6 cities, 3,000 dishes, 40 sample intents and 61 passing tests**. The separate database suite covers eight more cases. Running conversations against sample intents remains future work.
 
 ## Commerce API
 
@@ -81,6 +130,7 @@ Use a second PowerShell terminal while the server runs. The examples use the def
 ```powershell
 $base = 'http://127.0.0.1:3000'
 Invoke-RestMethod "$base/health"
+Invoke-RestMethod "$base/health/ready"
 Invoke-RestMethod "$base/api/restaurants?city=Bengaluru&cuisine=South%20Indian&isOpen=true&limit=5"
 Invoke-RestMethod "$base/api/restaurants/R001"
 Invoke-RestMethod "$base/api/restaurants/R001/menu?sortBy=lowestPrice&page=1&limit=5"
@@ -88,7 +138,8 @@ Invoke-RestMethod "$base/api/restaurants/R001/menu?sortBy=lowestPrice&page=1&lim
 
 | Endpoint | Input and result |
 | --- | --- |
-| `GET /health` | Returns `{"data":{"status":"ok"}}` once the server has loaded the menu. |
+| `GET /health` | Returns `{"data":{"status":"ok"}}` when the HTTP process is alive. |
+| `GET /health/ready` | Returns `{"data":{"status":"ready"}}` for an available catalogue or HTTP 503 with `NOT_READY` when the selected source is unavailable or incomplete. |
 | `GET /api/restaurants` | Returns a `data` array. Optional query fields are `city`, `restaurantName`, `cuisine`, `isOpen`, `minRestaurantRating`, `sortBy`, `page` and `limit`. Sort by `id` or `highestRating`. |
 | `GET /api/restaurants/:restaurantId` | Returns one restaurant under `data`. IDs include their original prefix and leading zeros. |
 | `GET /api/restaurants/:restaurantId/menu` | Returns `data.restaurant` and `data.dishes`. Accepts `page`, `limit` and `sortBy` with `id`, `lowestPrice` or `highestRating`. |
@@ -210,10 +261,10 @@ The seven v1 labels are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` a
 
 | Area | Implemented | Planned |
 | --- | --- | --- |
-| Catalogue and rules | Node.js, TypeScript, Zod, read-only JSON, deterministic policy | PostgreSQL through Prisma ORM |
+| Catalogue and rules | PostgreSQL, Prisma ORM 7, JSON adapter, TypeScript, Zod and deterministic policy | Live availability updates and restaurant incidents |
 | Developer tools | npm, Node's test runner, `tsx`, Supertest | End-to-end intent evaluation |
 | User interface | Command-line validation | React, TypeScript, Vite, Tailwind CSS |
-| Backend | Express 5, Helmet, CORS, dotenv, JSON repository, search, pricing, delivery and policy | Cart, orders, authentication and Server-Sent Events |
+| Backend | Express 5, Helmet, CORS, dotenv, selectable repositories, readiness, search, pricing and delivery | Cart, orders, authentication and Server-Sent Events |
 | Model integration | None | Official MCP TypeScript SDK and an LLM with tool calling |
 
 The API is read-only. The future Genie agent and external AI assistants will use the same MCP tools to reach these endpoints. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
@@ -225,5 +276,6 @@ The API is read-only. The future Genie agent and external AI assistants will use
 | 2026-12-22 | OpenAI Codex | Inspected the repository and dataset, drafted the TypeScript foundation, validation rules, tests and documentation, and ran local checks. | Type checking, dataset validation, automated tests and comparison of file checksums. |
 | 2026-12-22 | OpenAI Codex | Added Phase 2 menu search, delivery and pricing services, isolated evaluation data, and wrote tests and usage examples. | Ran the combined search from PowerShell and the full check suite. |
 | 2026-12-22 | OpenAI Codex | Implemented Phase 2B Express routes, configuration, repository, middleware, search extensions, tests and documentation. | Ran all 59 tests, compiled the server and exercised development and production endpoints with PowerShell. |
+| 2026-12-23 | OpenAI Codex | Added Prisma 7, catalogue migration, transactional seeding, database verification, PostgreSQL repository, readiness and parity tests. | Verified 61 isolated tests and 8 database tests with PostgreSQL 17 locally. Verified a clean build and production startup without dataset files. Neon DNS blocked the remote run. |
 
 The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. No model is called at runtime.

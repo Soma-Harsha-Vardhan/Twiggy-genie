@@ -23,6 +23,8 @@ secrets/
 /data/twiggy_genie_v1/
 
 # Build output, coverage and caches
+/src/generated/prisma/
+/.prisma/
 dist/
 build/
 out/

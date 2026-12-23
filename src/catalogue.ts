@@ -87,7 +87,7 @@ function uniqueIds(rows: { id: string }[], kind: string): Set<string> {
   return ids;
 }
 
-function validateMenu(input: unknown): Menu {
+export function validateMenu(input: unknown): Menu {
   const { restaurants, dishes } = menuSchema.parse(input);
   const restaurantIds = uniqueIds(restaurants, "restaurant");
   uniqueIds(dishes, "dish");

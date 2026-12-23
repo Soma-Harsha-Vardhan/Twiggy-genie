@@ -54,6 +54,13 @@ export function controllers(repository: MenuRepository) {
       res.json({ data: { status: "ok" } });
     },
 
+    async ready(req: Request, res: Response) {
+      noQuery.parse(req.query);
+      const available = await repository.isReady().catch(() => false);
+      if (!available) throw new HttpError(503, "NOT_READY", "Catalogue unavailable");
+      res.json({ data: { status: "ready" } });
+    },
+
     async list(req: Request, res: Response) {
       const query = listQuery.parse(req.query);
       const rows = await repository.listRestaurants();
@@ -91,7 +98,7 @@ export function controllers(repository: MenuRepository) {
         throw new HttpError(415, "UNSUPPORTED_MEDIA", "Use application/json");
       }
       const body = searchBody.parse(req.body);
-      const menu = await repository.getMenu();
+      const menu = await repository.getMenu(body.profile.city);
       const result = searchMenu(menu, body.profile, body.filters, body.sortBy);
       const { items, pagination } = paginate(result.restaurants, body);
       res.json({ data: { locationSource: result.locationSource, restaurants: items }, pagination });
