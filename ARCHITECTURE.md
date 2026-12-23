@@ -2,7 +2,7 @@
 
 ## Implemented scope
 
-Phase 4 adds ten account, profile and token routes to the six existing health and catalogue routes. Prisma ORM 7 manages the PostgreSQL catalogue and account data. The offline JSON repository supports public catalogue operations only. Checkout, the MCP server, the agent and the frontend remain planned.
+Phase 5 adds twelve protected cart and order routes to the six public catalogue and health routes and ten account routes. Prisma ORM 7 manages PostgreSQL storage. The offline JSON repository supports public catalogue operations only. The MCP server, agent, frontend, push updates and incident recovery remain planned.
 
 ## System design
 
@@ -27,6 +27,13 @@ flowchart TB
     auth -->|Shared Prisma client| db
     auth --> identity["Current user and profile"]
     identity -->|Merge restrictions| search
+    identity --> commerce["CommerceService"]
+    commerce --> basket["Cart and checkout validation"]
+    basket --> policy
+    basket --> pricing
+    basket --> delivery
+    commerce --> timeline["Order history and simulator"]
+    commerce -->|Transaction| db
     routes --> repo["MenuRepository"]
     repo -->|DATA_SOURCE=json| json
     repo -->|DATA_SOURCE=postgres| postgres
@@ -84,7 +91,7 @@ See the [API examples](README.md#commerce-api) for field names, status codes and
 
 ### Authoritative search profile
 
-Authenticated search fetches current preferences on every request. It retains the stored destination, takes the lower budget, combines allergen exclusions and applies the stricter of the two diets. In the current policy, Jain foods form a subset of vegetarian foods, followed by eggetarian and then nonvegetarian eligibility. A test checks all 16 diet pairs against every dish. If future diets overlap without forming subsets, evaluate both policies independently. The same stored identity and policy must govern future carts and checkout.
+Authenticated search fetches current preferences on every request. It retains the stored destination, takes the lower budget, combines allergen exclusions and applies the stricter of the two diets. In the current policy, Jain foods form a subset of vegetarian foods, followed by eggetarian and then nonvegetarian eligibility. A test checks all 16 diet pairs against every dish. If future diets overlap without forming subsets, evaluate both policies independently. Cart edits and checkout reuse the same diet comparison and dish policy.
 
 ### Current search data flow
 
@@ -98,7 +105,7 @@ Authenticated search fetches current preferences on every request. It retains th
 
 ## Data model
 
-PostgreSQL stores five domain tables. Prisma keeps migration history separately. Zod checks the external source before insertion. Names such as `restaurant_id` match the source files. Each account is created with a profile. The database enforces at most one profile per user.
+PostgreSQL stores eleven domain tables across the two diagrams below. Prisma keeps migration history separately. Zod checks the external source before insertion. Names such as `restaurant_id` match the source files. Each account is created with a profile. The database enforces at most one profile per user.
 
 ```mermaid
 erDiagram
@@ -197,6 +204,109 @@ Prisma's ESM TypeScript generator writes under `src/generated/prisma`. The build
 
 The initial migration creates the enum types, tables, indexes and foreign key in a transaction. Both deployment commands apply reviewed migration files. The seed checks the official v1 totals and labels before writing. Two `createMany` operations insert parents first and skip existing IDs. The same transaction reads both tables and compares every field with the source. Unexpected existing data causes a rollback. The independent verifier reads tables separately to detect missing references and validates all fields through Zod. Readiness uses cheaper counts and cannot prove complete field equality.
 
+## Commerce transactions
+
+The third migration adds six tables in a single transaction. The existing account and catalogue tables remain the source of identity and current menu information.
+
+```mermaid
+erDiagram
+  USERS ||--o| CARTS : owns
+  CARTS ||--o{ CART_ITEMS : contains
+  DISHES ||--o{ CART_ITEMS : references
+  USERS ||--o{ ORDER_CONFIRMATIONS : authorizes
+  CARTS ||--o{ ORDER_CONFIRMATIONS : versions
+  RESTAURANTS ||--o{ ORDER_CONFIRMATIONS : quotes
+  USERS ||--o{ ORDERS : places
+  CARTS ||--o{ ORDERS : produces
+  RESTAURANTS ||--o{ ORDERS : fulfills
+  ORDERS ||--|{ ORDER_ITEMS : snapshots
+  DISHES ||--o{ ORDER_ITEMS : identifies
+  ORDERS ||--|{ ORDER_EVENTS : records
+```
+
+| Prisma model | What the row means | Important constraint or index |
+| --- | --- | --- |
+| `Cart` | A user's single reusable cart with an integer version and validated JSON limits. | Unique owner supports lookup and prevents two active carts. |
+| `CartItem` | A current dish reference and 1–20 portions. | Composite key on cart and dish merges repeated additions. |
+| `OrderConfirmation` | A one-use stage, expiry, owner, cart version, restaurant, price and fingerprints of the quote and profile. | Digest primary key for lookup. Cart and version index for revocation. Expiry index for future cleanup. |
+| `Order` | Owner, source cart version, restaurant and delivery snapshots, amount, UTC creation time and four simulator offsets. | Unique cart and version prevent duplicate purchases. Owner, creation time and ID support stable history pagination. |
+| `OrderItem` | Original ID, name, unit price, quantity and line total at purchase. | Order and dish form the key. SQL checks line arithmetic. |
+| `OrderEvent` | A UTC milestone for one order. | Unique order and status prevent duplicate stages. |
+
+Restrictive foreign keys protect history. SQL triggers reject updates and deletes of purchase headers and item snapshots. Timeline additions live separately. Address and coordinates are stored with the purchase for continuity. The API returns city, destination source and ETA, omitting the address and precise coordinates from order summaries.
+
+### Walkthrough of a cart mutation
+
+1. `src/commerce/http.ts` reuses the origin, authentication and cookie CSRF checks in `src/auth/http.ts`. Zod allows only the relevant fields on each route. The authenticated identity supplies the owner ID. A missing order and another user's order have the same 404.
+2. `src/commerce/service.ts` opens a Prisma transaction and locks the owner's existing user row with `FOR UPDATE`. This also protects an initially absent cart. The service reads and locks the credential and current profile, checking expiry and revocation after the wait.
+3. `src/commerce/cart.ts` computes a proposed set of lines in memory. It fetches the relevant dishes and city restaurants with parameterized shared locks. Descriptions never enter the quote. Explicit PostgreSQL `text[]` casts let the driver decode both allergen arrays consistently.
+4. `src/commerce/rules.ts` merges active restrictions, checks every dish and calculates whole-cart money and ETA using the existing services. A structured decision reports a stable code, reason and relevant safe details. An invalid proposal leaves the previous cart intact. Viewing, removing or clearing blocked lines remains possible.
+5. The service saves a material change with a version increment and revokes outstanding previews for the previous version. Two bulk writes replace a changed set of at most 25 menu lines. A no-op leaves the version alone. Removing then re-adding the same dish still increments the version twice.
+
+### Checkout sequence
+
+```mermaid
+sequenceDiagram
+  actor Buyer
+  participant API as Commerce API
+  participant DB as PostgreSQL
+  Buyer->>API: Preview current cart
+  API->>DB: Lock owner, validate, save stage 1 digest
+  API-->>Buyer: Quote, expiry and first ID
+  Buyer->>API: Approve and submit first ID
+  API->>DB: Lock, revalidate, conditionally consume
+  alt Payable above INR 2000
+    API->>DB: Save stage 2 digest and commit
+    API-->>Buyer: 202 with amount and second ID
+    Buyer->>API: Approve again and submit second ID
+    API->>DB: Lock, revalidate, conditionally consume
+  end
+  API->>DB: Create snapshots and PLACED, clear cart and revoke peers
+  API->>DB: Check deadline and commit
+  API-->>Buyer: 201 with purchase and timeline
+```
+
+Each approval uses a new opaque 32-byte secret. PostgreSQL stores its SHA-256 digest. A second digest binds the ordered lines, dish details, delivery point, ETA, constraints and totals. A separate profile digest includes the last update time. Checkout reloads the trusted rows and recomputes these values. Even a price change offset by another line cannot silently alter a purchase. The original amount and restaurant are also checked directly.
+
+```mermaid
+stateDiagram-v2
+  [*] --> First: Preview
+  First --> Purchased: Approve up to INR 2000
+  First --> Second: Approve above INR 2000
+  Second --> Purchased: Approve same quote again
+  First --> Invalid: Expiry, revocation or changed quote
+  Second --> Invalid: Expiry, revocation or changed quote
+  Invalid --> First: New validated preview
+  Purchased --> [*]
+```
+
+The two approval requests use separate transactions. No database lock is held while a human decides. A consumed first ID cannot be replayed. The API enforces credential sequencing. Only the conversation layer can verify that a person approved the displayed amount on two distinct turns.
+
+### Concurrency and rollback
+
+Transactions for one owner run in sequence across server instances. An edit that wins the lock invalidates the preview. If checkout wins, a subsequent add lands in the newly emptied cart. Shared locks prevent concurrent changes to the checked rows while purchasing. All code that changes an owner's cart or timeline must use the same lock discipline. This trades some concurrency for a straightforward implementation, especially for a busy account or a large city.
+
+Placement conditionally updates one unused, unrevoked, unexpired digest. It checks the deadline again after the final writes before returning from the transaction. Any error rolls back consumption, snapshots, the first event and cart changes together. The unique cart-version index also prevents distinct IDs from purchasing the same revision. A repeated placement returns a conflict. Clients should check history after a lost response. There is no separate idempotency-key store.
+
+### Persistent delivery simulator
+
+```mermaid
+stateDiagram-v2
+  [*] --> PLACED
+  PLACED --> ACCEPTED: 15 seconds
+  ACCEPTED --> PREPARING: 45 seconds
+  PREPARING --> OUT_FOR_DELIVERY: 90 seconds
+  OUT_FOR_DELIVERY --> DELIVERED: 150 seconds
+  PLACED --> CANCELLED: Owner cancels
+  ACCEPTED --> CANCELLED: Owner cancels
+  CANCELLED --> [*]
+  DELIVERED --> [*]
+```
+
+All offsets are measured from placement. `src/commerce/orders.ts` compares the injected clock with the persisted order time and schedule. Each read or cancellation appends missing milestones in chronological order at the times they were due. A restart or configuration change cannot move an existing schedule. The last recorded event determines status. The enum order breaks timestamp ties for immediate cancellation. When cancellation is too late, the elapsed events commit before the HTTP 409 response. Delivered and cancelled orders stop progressing.
+
+This design works when a process sleeps between requests and requires no timer, queue or worker. It needs a reasonably synchronized clock across instances. No new events are written while nobody reads an order. Future SSE delivery can use the same owner-scoped timeline. The menu ETA in minutes remains independent of simulator seconds.
+
 ## Future contract
 
 `POST /api/eval/token` is implemented. The future authenticated endpoint `/mcp` will accept bearer credentials. Genie and external assistants must share these tools with their exact names.
@@ -206,14 +316,14 @@ search_restaurants   get_menu       add_to_cart   view_cart
 preview_order        place_order    track_order   cancel_order
 ```
 
-Later migrations can link preference memory, per-user carts, group ordering, expiring one-time confirmation IDs, orders and price snapshots to the authenticated user ID. Status events, restaurant and delivery-partner incidents, Genie Rescue and AI evaluation records belong to later phases.
+The future tools can translate validated inputs to the existing routes. `preview_order` returns the amount, expiry and first ID. `place_order` handles both stages. A 202 response must prompt a fresh user decision. Future Genie Rescue can attach a separate repeatable incident stream to order IDs for delays, rejections, unavailable items, partner reassignment and revised ETAs. Keep the unique normal milestones and purchase snapshots intact. A proposed substitution or new purchase needs user approval. Group ordering, preference memory, AI evaluation records and recovery automation remain planned.
 
 ## Proposed request flow
 
 1. The future browser sends a request to the Genie agent and receives progress through Server-Sent Events (SSE).
 2. Genie uses a Model Context Protocol (MCP) client built with the official TypeScript SDK. Both Genie and external assistants call the same MCP tools with the same schemas. Genie has no private commerce shortcut.
-3. The shared MCP server calls the Commerce API over HTTP, preserving the endpoint names above. The API owns all price, ETA, diet and allergen decisions. It will recheck restrictions before cart changes and checkout. Model-generated text cannot grant permission to bypass a restriction.
-4. Before creating an order, the service would verify that the restaurant is open, recompute the total and require explicit confirmation of the current cart. Database transactions would protect the final write.
+3. The shared MCP server calls the Commerce API over HTTP using the authenticated user's bearer credential. The existing API owns all price, ETA, diet and allergen decisions. Model-generated text cannot grant permission to bypass a restriction.
+4. Genie presents the validated quote, waits for consent and follows the checkout sequence above. It must never automatically resubmit the second ID.
 
 ## Trust boundaries
 

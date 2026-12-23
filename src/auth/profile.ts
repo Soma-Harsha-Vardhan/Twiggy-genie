@@ -42,12 +42,14 @@ export type ProfilePatch = z.infer<typeof updateSchema>;
 
 // Each diet allows a subset of the foods permitted by the diet to its right.
 const diets = ["jain", "veg", "eggetarian", "nonveg"] as const;
+export function stricterDiet(first: SearchProfile["diet"], second?: SearchProfile["diet"]) {
+  return second && diets.indexOf(second) < diets.indexOf(first) ? second : first;
+}
 
 type ExtraRestrictions = { [K in keyof SearchProfile]?: SearchProfile[K] | undefined };
 
 export function restrictedProfile(stored: SearchProfile, extra: ExtraRestrictions = {}): SearchProfile {
-  const diet = extra.diet && diets.indexOf(extra.diet) < diets.indexOf(stored.diet)
-    ? extra.diet : stored.diet;
+  const diet = stricterDiet(stored.diet, extra.diet);
   const limit = extra.budget === undefined ? stored.budget
     : Math.min(extra.budget, stored.budget ?? extra.budget);
   return {

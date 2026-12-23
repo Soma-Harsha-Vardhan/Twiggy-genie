@@ -36,6 +36,17 @@ export function authConfig() {
   };
 }
 
+export function commerceConfig(env: NodeJS.ProcessEnv = process.env) {
+  const seconds = z.coerce.number().int().positive().max(86400);
+  const timings = z.array(seconds).length(4)
+    .refine((values) => values.every((v, i) => !i || v > values[i - 1]!))
+    .parse((env.ORDER_TIMINGS_SECONDS || "15,45,90,150").split(","));
+  return {
+    timings,
+    ttlSeconds: seconds.max(1800).parse(env.CONFIRMATION_TTL_SECONDS || 300),
+  };
+}
+
 export function serverConfig() {
   const origins = process.env.CORS_ORIGINS?.split(",").map((item) => item.trim()).filter(Boolean);
   return {

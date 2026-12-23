@@ -3,7 +3,8 @@ import { z } from "zod";
 import { InvalidQuantityError } from "../services/pricing.js";
 
 export class HttpError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(readonly status: number, readonly code: string, message: string,
+    readonly details?: object, readonly action?: string) {
     super(message);
   }
 }
@@ -47,5 +48,6 @@ export const handleError: ErrorRequestHandler = (error: unknown, _req, res, next
     if (error.status === 413) failure = new HttpError(413, "BODY_TOO_LARGE", "Request body too large");
     if (error.status === 415) failure = new HttpError(415, "UNSUPPORTED_MEDIA", "Unsupported encoding");
   }
-  res.status(failure.status).json({ error: { code: failure.code, message: failure.message } });
+  const { code, message, details, action } = failure;
+  res.status(failure.status).json({ error: { code, message, details, action } });
 };

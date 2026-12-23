@@ -35,27 +35,31 @@ enum Allergen {
 }
 
 model Restaurant {
-  id          String  @id
-  name        String
-  city        City
-  cuisine     String
-  description String
-  lat         Float
-  lng         Float
-  rating      Float
-  open_hours  String
-  is_open     Boolean
-  price_band  Int
-  dishes      Dish[]
+  id            String              @id
+  name          String
+  city          City
+  cuisine       String
+  description   String
+  lat           Float
+  lng           Float
+  rating        Float
+  open_hours    String
+  is_open       Boolean
+  price_band    Int
+  dishes        Dish[]
+  confirmations OrderConfirmation[]
+  orders        Order[]
 
   @@index([city, is_open])
   @@map("restaurants")
 }
 
 model Dish {
-  id            String     @id
+  id            String      @id
   restaurant_id String
-  restaurant    Restaurant @relation(fields: [restaurant_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  restaurant    Restaurant  @relation(fields: [restaurant_id], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  cartItems     CartItem[]
+  orderItems    OrderItem[]
   name          String
   veg_type      VegType
   jain_friendly Boolean
@@ -88,15 +92,18 @@ enum TokenPurpose {
 }
 
 model User {
-  id           String        @id @default(uuid()) @db.Uuid
-  name         String
-  email        String?       @unique
-  passwordHash String?
-  accountType  AccountType
-  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
-  profile      UserProfile?
-  tokens       AccessToken[]
+  id            String              @id @default(uuid()) @db.Uuid
+  name          String
+  email         String?             @unique
+  passwordHash  String?
+  accountType   AccountType
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @db.Timestamptz(3)
+  profile       UserProfile?
+  tokens        AccessToken[]
+  cart          Cart?
+  orders        Order[]
+  confirmations OrderConfirmation[]
 
   @@map("users")
 }
@@ -131,4 +138,111 @@ model AccessToken {
   @@index([userId, purpose, createdAt])
   @@index([expiresAt])
   @@map("access_tokens")
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+model Cart {
+  id            String              @id @default(uuid()) @db.Uuid
+  userId        String              @unique @db.Uuid
+  user          User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  version       Int                 @default(0)
+  constraints   Json                @default("{}")
+  items         CartItem[]
+  confirmations OrderConfirmation[]
+  orders        Order[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  cartId   String @db.Uuid
+  cart     Cart   @relation(fields: [cartId], references: [id], onDelete: Restrict)
+  dishId   String
+  dish     Dish   @relation(fields: [dishId], references: [id], onDelete: Restrict)
+  quantity Int
+
+  @@id([cartId, dishId])
+  @@map("cart_items")
+}
+
+model OrderConfirmation {
+  digest       String     @id @db.Char(64)
+  userId       String     @db.Uuid
+  user         User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  cartId       String     @db.Uuid
+  cart         Cart       @relation(fields: [cartId], references: [id], onDelete: Restrict)
+  cartVersion  Int
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  stage        Int
+  payable      Int
+  profileHash  String     @db.Char(64)
+  contentsHash String     @db.Char(64)
+  expiresAt    DateTime   @db.Timestamptz(3)
+  consumedAt   DateTime?  @db.Timestamptz(3)
+  revokedAt    DateTime?  @db.Timestamptz(3)
+
+  @@index([cartId, cartVersion])
+  @@index([expiresAt])
+  @@map("order_confirmations")
+}
+
+model Order {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @db.Uuid
+  user           User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  cartId         String       @db.Uuid
+  cart           Cart         @relation(fields: [cartId], references: [id], onDelete: Restrict)
+  cartVersion    Int
+  restaurantId   String
+  restaurant     Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  restaurantName String
+  city           City
+  address        String?
+  lat            Float
+  lng            Float
+  locationSource String
+  etaMinutes     Int
+  payable        Int
+  createdAt      DateTime     @db.Timestamptz(3)
+  timings        Int[]
+  items          OrderItem[]
+  events         OrderEvent[]
+
+  @@unique([cartId, cartVersion])
+  @@index([userId, createdAt, id])
+  @@map("orders")
+}
+
+model OrderItem {
+  orderId   String @db.Uuid
+  order     Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  dishId    String
+  dish      Dish   @relation(fields: [dishId], references: [id], onDelete: Restrict)
+  name      String
+  unitPrice Int
+  quantity  Int
+  lineTotal Int
+
+  @@id([orderId, dishId])
+  @@map("order_items")
+}
+
+model OrderEvent {
+  id         String      @id @default(uuid()) @db.Uuid
+  orderId    String      @db.Uuid
+  order      Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  status     OrderStatus
+  occurredAt DateTime    @db.Timestamptz(3)
+
+  @@unique([orderId, status])
+  @@map("order_events")
 }

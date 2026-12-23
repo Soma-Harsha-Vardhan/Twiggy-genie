@@ -5,7 +5,7 @@ const speedKmPerHour = 20;
 const radians = Math.PI / 180;
 
 export function resolveDestination(
-  restaurants: Restaurant[],
+  restaurants: Pick<Restaurant, "city" | "lat" | "lng">[],
   city: Restaurant["city"],
   coordinates?: Coordinates,
 ) {
@@ -32,7 +32,7 @@ function distanceKm(from: Coordinates, to: Coordinates): number {
   return 2 * earthRadiusKm * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
-export function estimateEtaMinutes(dish: Dish, restaurant: Restaurant, destination: Coordinates) {
+export function estimateEtaMinutes(dish: Dish, restaurant: Coordinates, destination: Coordinates) {
   const travelMinutes = Math.ceil(distanceKm(restaurant, destination) * 60 / speedKmPerHour);
   return dish.prep_minutes + travelMinutes;
 }

@@ -5,9 +5,12 @@ import { handleError, notFound, requestLogger } from "./http/middleware.js";
 import { routes } from "./http/routes.js";
 import type { AuthService } from "./auth/service.js";
 import { accountRoutes } from "./auth/http.js";
+import { commerceRoutes } from "./commerce/http.js";
+import type { CommerceService } from "./commerce/service.js";
 import type { MenuRepository } from "./repository.js";
 
 interface AppOptions {
+  commerce?: CommerceService;
   auth?: AuthService | null;
   corsOrigins?: string[];
   log?: (line: string) => void;
@@ -27,6 +30,9 @@ export function createApp(repository: MenuRepository, options: AppOptions = {}) 
   app.use(express.json({ limit: "32kb", inflate: false }));
   app.use(routes(repository, options.auth));
   if (options.auth) app.use("/api", accountRoutes(options.auth, origins));
+  if (options.auth && options.commerce) {
+    app.use("/api", commerceRoutes(options.auth, options.commerce, origins));
+  }
   app.use(notFound);
   app.use(handleError);
   return app;

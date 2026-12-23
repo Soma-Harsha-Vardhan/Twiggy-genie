@@ -2,7 +2,7 @@
 
 A solo project for the India AI Open, AI Engineer Round 2 competition. The goal is a conversational food-ordering assistant that can search menus and respect a user's dietary restrictions.
 
-**Phase 4 adds accounts, profiles, browser sessions and bearer tokens.** The Express API uses PostgreSQL and Prisma ORM 7 by default. Use PostgreSQL for the competition deployment. Explicit JSON mode supports offline catalogue browsing and public search. Account routes and authenticated search return 503 in that mode. Both repositories use the same TypeScript search, pricing, delivery and dietary rules.
+**Phase 5 adds persistent carts, checkout, order history, tracking and cancellation.** Express uses PostgreSQL and Prisma ORM 7 by default. Browser sessions, evaluation tokens and personal bearer tokens all reach the same account-owned commerce services. Explicit JSON mode supports offline catalogue browsing and public search. Account operations, cart and order routes and authenticated search return 503 in that mode. Delivery is simulated and no payment or dispatch occurs.
 
 ## Quick start
 
@@ -50,9 +50,20 @@ npm.cmd run db:generate
 npm.cmd run db:check
 ```
 
-### Upgrade a seeded Phase 3 database
+### Upgrade a seeded Phase 4 development database
 
-Run the preflight above first. For this project alone, expect three public tables including Prisma history and one migration before the upgrade. Review [the accounts migration](prisma/migrations/20261223010000_accounts/migration.sql). It only adds account types, tables, constraints and indexes. Run the following in PowerShell with both URLs configured for the same development branch. The integration tests require the two menu files and roll back their test writes.
+This is a manual Neon deployment step. Open a fresh PowerShell terminal in the project root so that local test overrides are absent. Verify the branch in Neon and review [the commerce SQL](prisma/migrations/20261223020000_commerce/migration.sql). With the existing private `.env` and dependencies installed, run the following preflight.
+
+```powershell
+npm.cmd run db:generate
+if ($LASTEXITCODE) { throw 'Generation failed' }
+npm.cmd run db:check
+if ($LASTEXITCODE) { throw 'Preflight failed' }
+npm.cmd run db:verify
+if ($LASTEXITCODE) { throw 'Catalogue check failed' }
+```
+
+Expect six public tables including Prisma history and two migration records on both connections before the upgrade. Check out any discrepancy before proceeding. The new transaction adds six tables, the order status enum, indexes, checks and snapshot protection triggers. To apply all pending migrations after review, run the next block.
 
 ```powershell
 npm.cmd run db:deploy
@@ -61,10 +72,9 @@ npm.cmd run db:check
 if ($LASTEXITCODE) { throw 'Database check failed' }
 npm.cmd run db:verify
 if ($LASTEXITCODE) { throw 'Catalogue check failed' }
-npm.cmd run test:db
 ```
 
-Expect six public tables including Prisma history and two migration records after upgrade. Skip seeding on an existing verified branch. Run a token request as well as the catalogue readiness check before opening the deployment to evaluators.
+Expect twelve public tables including Prisma history, three migration records and unchanged catalogue counts. Skip seeding on a verified branch. The readiness endpoint checks the catalogue. Use an authenticated cart read to verify the commerce schema separately.
 
 ### New empty database only
 
@@ -91,7 +101,7 @@ For a connection failure, check the selected endpoint and network first. `ENOTFO
 | `npm run db:migrate` or `npm run db:deploy` | Both apply existing reviewed migrations with `prisma migrate deploy`. Neither creates a migration, resets the database or needs a shadow database. |
 | `npm run db:seed` | Validate and insert the two official JSON arrays using the application connection. Requires insert permission. |
 | `npm run db:verify` | Read both tables independently and check v1 totals, field types, ID uniqueness and foreign keys without any JSON files. |
-| `npm run test:db` | Run eight catalogue and twelve account tests against a migrated, seeded test database or Neon test branch. These require local menu JSON for comparison. Seed replay and account fixtures run in transactions that roll back. |
+| `npm run test:db` | Runs the PostgreSQL suite with the two official menu files available. Use a dedicated, migrated and seeded loopback database ending in `_test`. Commerce scenarios need real commits and leave synthetic users and orders there. On other targets these scenarios are skipped. The original catalogue and authentication tests can still run, so check the target first. |
 | `npm run db:studio` | Start the administrative interface at `http://localhost:5555`. Keep it private and press Ctrl+C when finished. |
 
 Use the [Prisma 7 client generator](https://www.prisma.io/docs/orm/v7/prisma-schema/overview/generators), [migration deployment](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/development-and-production) and [explicit seed workflow](https://www.prisma.io/docs/orm/v7/prisma-migrate/workflows/seeding) for maintenance. Preserve applied migration files. Future changes belong in new reviewed migrations.
@@ -112,8 +122,10 @@ Copy `.env.example` only when you have no existing `.env`. Shell variables take 
 | `SESSION_TTL_HOURS` | Browser login lifetime, default 24 hours. |
 | `EVAL_TOKEN_TTL_HOURS` | Evaluator bearer lifetime, default 48 hours. |
 | `MCP_TOKEN_TTL_HOURS` | Personal bearer lifetime, default 720 hours (30 days). |
+| `CONFIRMATION_TTL_SECONDS` | Lifetime for each new checkout ID. Whole seconds from 1 to 1,800, default 300. |
+| `ORDER_TIMINGS_SECONDS` | Four increasing integer offsets after placement, each from 1 to 86,400 seconds. Default `15,45,90,150`. |
 
-Each lifetime accepts whole hours from 1 through 8,760 and applies to newly issued credentials. Production browser access needs HTTPS and an exact frontend origin in `CORS_ORIGINS`, including the scheme and any nonstandard port. Keep the frontend and API on the same site for strict cookies.
+The three authentication lifetimes accept whole hours from 1 through 8,760 and apply to newly issued credentials. Production browser access needs HTTPS and an exact frontend origin in `CORS_ORIGINS`, including the scheme and any nonstandard port. Keep the frontend and API on the same site for strict cookies.
 
 ### Fresh deployment with a previously seeded database
 
@@ -138,13 +150,38 @@ If a check fails, look for the file name, field path or record ID in the error. 
 | --- | --- |
 | `npm run typecheck` | Checks the source and test files using strict TypeScript. Writes no JavaScript. |
 | `npm run validate:dataset` | Reads all three JSON files and verifies their structure and relationships. |
-| `npm test` | Runs 14 catalogue, 13 policy, 11 service, 21 Supertest API, 2 readiness and 8 account tests without database access. |
+| `npm test` | Runs 14 catalogue, 13 policy, 11 service, 21 Supertest API, 2 readiness, 8 account and 12 commerce tests without database access. |
 | `npm run build` | Compiles the production JavaScript without test files. |
 | `npm run check` | Runs the four commands above in order. Stops on the first failure. |
 | `npm run dev` | Starts the Express API with automatic restarts on source changes. |
 | `npm start` | Starts the compiled server after a build. |
 
-A successful isolated check reports **120 restaurants, 6 cities, 3,000 dishes, 40 sample intents and 69 passing tests**. The separate database suite covers 20 more cases. Running conversations against sample intents remains future work.
+A successful isolated check reports **120 restaurants, 6 cities, 3,000 dishes, 40 sample intents and 81 passing tests**. The Phase 5 run passed all 46 PostgreSQL tests (8 catalogue, 12 account and 26 commerce), for **127 total** with zero skipped. The 89 earlier tests remain included. Running conversations against sample intents remains future work.
+
+For the full integration suite use a separate PowerShell session with an existing, disposable local PostgreSQL database whose name ends in `_test`. Enter its private local connection string at the hidden prompt. These overrides last for this terminal only. Close it before switching back to the development branch.
+
+```powershell
+$private = Read-Host 'Local test database URL' -AsSecureString
+$local = [System.Net.NetworkCredential]::new('', $private).Password
+if ($local -notmatch '^postgres(ql)?://[^/?#]+@127\.0\.0\.1(:[0-9]+)?/[a-zA-Z0-9_]+_test$') {
+  throw 'Expected a loopback test database with a plain database path'
+}
+$env:DATABASE_URL = $local
+$env:DIRECT_URL = $local
+$env:DATA_SOURCE = 'postgres'
+Remove-Variable private, local
+npm.cmd run db:deploy
+if ($LASTEXITCODE) { throw 'Local migration failed' }
+npm.cmd run db:seed
+if ($LASTEXITCODE) { throw 'Local seed failed' }
+npm.cmd run test:db
+if ($LASTEXITCODE) { throw 'Database tests failed' }
+npm.cmd run check
+if ($LASTEXITCODE) { throw 'Application checks failed' }
+$env:NODE_ENV = 'production'
+$env:PORT = '3000'
+npm.cmd start
+```
 
 ## Commerce API
 
@@ -306,6 +343,91 @@ Patch fields are `name`, `address`, `city`, `coordinates`, `diet`, `allergens` a
 
 An authenticated `POST /api/search` accepts `{}` or the usual filters and an optional partial `profile`. The server reads the saved city and coordinates, enforces the more restrictive diet and lower budget, and combines all allergen exclusions. Update the profile to change the destination. Invalid or expired credentials return 401 even when a public profile is supplied. The CLI and anonymous HTTP searches still require a complete profile.
 
+## Phase 5 cart and checkout
+
+All twelve routes require a session cookie, evaluation bearer or personal bearer. Use `Authorization: Bearer <token>` or the browser session described above. Cookie writes require `X-Genie-CSRF: 1` and approved browser origins. Send JSON for nonempty bodies. The server determines ownership from the credential and rejects extra fields, including caller prices, totals, user IDs and confirmation flags.
+
+| Method and path | Request and result |
+| --- | --- |
+| `GET /api/cart` | Current items, cart version, restrictions, safety, delivery and pricing. |
+| `POST /api/cart/items` | `{"dishId":"D0001","quantity":1}` adds portions. Quantity defaults to one. |
+| `PATCH /api/cart/items/:dishId` | `{"quantity":2}` sets the exact number of portions. |
+| `DELETE /api/cart/items/:dishId` | Remove a line even if it is now unsafe. |
+| `POST /api/cart/replace` | `{"dishId":"D0001","replacementDishId":"D0005"}` transfers the old quantity unless supplied. An existing target line absorbs those portions. Failure keeps the original cart. |
+| `DELETE /api/cart` | Explicitly clear items and active constraints before switching restaurants. |
+| `POST /api/orders/preview` | Empty body or `{"constraints":{"maxPrice":500}}`. Returns a validated quote and first confirmation. Creates no order. |
+| `POST /api/orders/place` | `{"confirmationId":"<secret from current step>"}`. Returns 201 with the order, or 202 for a separate second approval. |
+| `GET /api/orders?page=1&limit=20` | Owner's history, newest first with ID breaking ties. Page 1–1,000,000, limit 1–50. |
+| `GET /api/orders/:orderId` | Order snapshots and current timeline by UUID. |
+| `GET /api/orders/:orderId/track` | Current status, milestones, safe delivery details, items, prices and cancellation eligibility. |
+| `POST /api/orders/:orderId/cancel` | Empty body. Returns 200 with the cancelled order when allowed. |
+
+The cart holds dishes from one open restaurant in the stored city. A line holds 1–20 whole portions, a guard against accidental large quantities. Repeated additions merge. An edit that changes the contents or constraints increases `cartVersion` and revokes prior previews, even when a later edit restores the old contents. Failed requests preserve the last committed cart. An unsafe cart remains visible for removal or correction.
+
+Add, set, replace and preview accept optional `constraints`. Choices are `diet`, `allergens`, `budget`, `maxPrice`, `priceBelow`, `minSpiceLevel`, `maxSpiceLevel` and `maxEtaMinutes`. Forward any search limits that should apply to checkout explicitly. Search alone does not change the cart. Cart limits only tighten until an explicit clear or successful purchase. Removing the final line alone retains them. The latest stored profile always applies as well.
+
+Unit prices are whole rupees. Each line costs unit price × quantity. The subtotal and payable amount equal the sum of all lines, without fees, taxes or discounts. For the entire cart, `priceBelow: 300` permits at most ₹299, while `maxPrice: 300` permits ₹300. The tightest limit determines `budget`, `remaining` and `exceeded`. Dishes are assumed to prepare in parallel, so ETA uses the longest preparation time plus one trip. It is separate from the demonstration clock.
+
+### Try the complete flow from PowerShell
+
+With the isolated server running, open a second terminal in the project root. Each run creates a fresh evaluation account and persists any approved simulated order. The [walkthrough script](scripts/verify-order.ps1) makes HTTP requests and keeps bearer and confirmation secrets out of the console. It asks for `YES` at each approval. Declining stops placement and logout revokes the token.
+
+```powershell
+.\scripts\verify-order.ps1 -Port 3000
+.\scripts\verify-order.ps1 -Port 3000 -HighValue
+```
+
+The first run uses the ₹300 vegetarian Bengaluru profile with peanut excluded. It chooses the fastest qualifying dish at spice level 4 or higher with ETA at most 30 minutes. The second run creates an independent ₹5,000 profile and selects enough portions of an eligible dish to exceed ₹2,000. Its ₹300 search limit is per portion only. Both examples show the cart, approval amount, tracking status and post-purchase history count.
+
+An abbreviated preview for the first run illustrates the response. Treat the confirmation ID as a secret.
+
+```json
+{
+  "data": {
+    "restaurant": {"id":"R085","name":"Sweet Corner 85","city":"Bengaluru"},
+    "items": [{"dishId":"D2114","name":"Mysore Masala Dosa (Regular)","unitPrice":272,"quantity":1,"lineTotal":272}],
+    "cartVersion": 1, "subtotal": 272, "payable": 272, "budget": 299, "remaining": 27, "exceeded": 0,
+    "delivery": {"city":"Bengaluru","locationSource":"city","etaMinutes":19},
+    "safety": {"allowed":true,"diet":"veg","allergens":["peanut"]},
+    "stage": 1, "requiresSecondConfirmation": false,
+    "confirmationId": "<one-time secret>", "expiresAt": "<UTC timestamp>"
+  }
+}
+```
+
+### Approval and delivery rules
+
+1. Show the preview and amount. Obtain explicit approval before submitting the first ID. Each ID contains 32 random bytes and only its digest is stored. Each stage lasts five minutes by default.
+2. Up to and including ₹2,000, a successful placement creates one order. Above ₹2,000 the first approval consumes its ID and returns HTTP 202 with `data.code` equal to `SECOND_CONFIRMATION_REQUIRED`, `stage: 2`, the exact payable amount, a new ID and expiry. There is still no order.
+3. Ask again on a separate turn. Submit the second ID to the same place endpoint only after a new approval. The API enforces the sequence. The future agent must establish genuine user consent. A successful purchase returns HTTP 201, records `PLACED` and clears the cart. Check history after an uncertain network response.
+
+| Seconds after placement | Status | Can cancel |
+| --- | --- | --- |
+| 0 | `PLACED` | Yes |
+| 15 | `ACCEPTED` | Yes |
+| 45 | `PREPARING` | No |
+| 90 | `OUT_FOR_DELIVERY` | No |
+| 150 | `DELIVERED` | No |
+
+At the exact boundary the new stage applies. Tracking, history, detail and cancellation compute due events from the saved schedule, even after restart. `CANCELLED` and `DELIVERED` are terminal. Cancellation preserves history. There is no payment or refund.
+
+### Decision receipts
+
+```json
+{"error":{"code":"BUDGET_EXCEEDED","message":"This cart exceeds your budget by ₹44.","details":{"subtotal":544,"payable":544,"budget":500,"remaining":0,"exceeded":44},"action":"Reduce the quantity or choose a cheaper dish."}}
+```
+
+| HTTP status | Codes and next action |
+| --- | --- |
+| 400 | `INVALID_REQUEST`, `INVALID_QUANTITY` or `CONFIRMATION_REQUIRED`. Correct the request or preview first. |
+| 401 / 403 | Check authentication, origin and CSRF header. |
+| 404 | `DISH_NOT_FOUND`, `ITEM_NOT_FOUND` or `ORDER_NOT_FOUND`. A foreign order looks like a missing one. |
+| 409 | `ALLERGEN_CONFLICT`, `DIET_CONFLICT`, `SPICE_CONFLICT`, `CITY_MISMATCH`, `RESTAURANT_CLOSED`, `RESTAURANT_MISMATCH`, `ETA_EXCEEDED`, `BUDGET_EXCEEDED` or `EMPTY_CART`. Review the affected cart. |
+| 409 | `CART_CHANGED`, `PROFILE_CHANGED`, `PRICE_CHANGED`, `INVALID_CONFIRMATION`, `CONFIRMATION_EXPIRED` or `CONFIRMATION_ALREADY_USED`. Check history, then preview again if needed. |
+| 409 | `ORDER_ALREADY_CANCELLED` or `CANCELLATION_NOT_ALLOWED`. Check tracking. |
+
+The simulator runs on demand. No push stream, background dispatch, incident recovery, payment, MCP server, frontend or model runs in Phase 5. Expired records have no retention job yet. See [checkout architecture](ARCHITECTURE.md#commerce-transactions) for the concurrency and storage trade-offs.
+
 ## Search from the command line
 
 Run this PowerShell example from the project root. It asks for vegetarian dishes in Bengaluru with no listed peanut, spice level 4 or 5, a price under ₹300 and estimated delivery within 30 minutes.
@@ -376,7 +498,7 @@ The seven v1 labels are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` a
 | Catalogue and rules | PostgreSQL, Prisma ORM 7, JSON adapter, TypeScript, Zod and deterministic policy | Live availability updates and restaurant incidents |
 | Developer tools | npm, Node's test runner, `tsx`, Supertest | End-to-end intent evaluation |
 | User interface | Command-line validation | React, TypeScript, Vite, Tailwind CSS |
-| Backend | Express 5, Helmet, CORS, dotenv, selectable repositories, readiness, search, pricing and delivery | Cart, orders and Server-Sent Events |
+| Backend | Express 5, Helmet, CORS, dotenv, selectable repositories, readiness, search, pricing, carts, confirmations, orders and simulated delivery | Server-Sent Events, group orders and Genie Rescue |
 | Identity | Argon2id, cookie sessions, profiles, evaluation tokens and personal bearer tokens | Account recovery, token retention jobs and shared rate limiting |
 | Model integration | None | Official MCP TypeScript SDK and an LLM with tool calling |
 
@@ -390,6 +512,7 @@ Catalogue operations remain read-only. The future Genie agent and external AI as
 | 2026-12-22 | OpenAI Codex | Added Phase 2 menu search, delivery and pricing services, isolated evaluation data, and wrote tests and usage examples. | Ran the combined search from PowerShell and the full check suite. |
 | 2026-12-22 | OpenAI Codex | Implemented Phase 2B Express routes, configuration, repository, middleware, search extensions, tests and documentation. | Ran all 59 tests, compiled the server and exercised development and production endpoints with PowerShell. |
 | 2026-12-23 | OpenAI Codex | Added Prisma 7, catalogue migration, transactional seeding, database verification, PostgreSQL repository, readiness and parity tests. | Verified 61 isolated tests and 8 database tests with PostgreSQL 17 locally. Verified a clean build and production startup without dataset files. Neon DNS blocked the remote run. |
-| 2026-12-23 | OpenAI Codex | Added Phase 4 migration, Argon2id authentication, profiles, evaluation and personal tokens, authenticated search, tests and documentation. Reused a loopback connection after intermittent Windows socket resets. | Verified 69 isolated tests, 20 PostgreSQL tests and 19 compiled HTTP requests on an isolated PostgreSQL 17 instance. Prisma reported no schema difference. The configured Neon host did not resolve from this environment, so its Phase 4 migration remains pending. |
+| 2026-12-23 | OpenAI Codex | Added Phase 4 migration, Argon2id authentication, profiles, evaluation and personal tokens, authenticated search, tests and documentation. Reused a loopback connection after intermittent Windows socket resets. | Verified 69 isolated tests, 20 PostgreSQL tests and 19 compiled HTTP requests on an isolated PostgreSQL 17 instance. Prisma reported no schema difference. The developer subsequently confirmed the two-migration Neon baseline. |
+| 2026-12-23 | OpenAI Codex | Implemented Phase 5 carts, checkout, approval stages, order snapshots, timeline and cancellation. Resumed the interrupted review, tightened expiry and cancellation handling and added a PowerShell walkthrough. | 81 isolated and 46 local PostgreSQL tests passed. Verified production compilation, 42 HTTP checks and both walkthrough modes. Neon deployment remains a separate manual step. |
 
 The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. No model is called at runtime.

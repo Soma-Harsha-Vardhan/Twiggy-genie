@@ -8,7 +8,7 @@ export function currentIdentity(res: Response): Identity | undefined {
   return res.locals.identity;
 }
 
-function requireIdentity(res: Response) {
+export function requireIdentity(res: Response) {
   const identity = currentIdentity(res);
   if (!identity) throw new HttpError(401, "UNAUTHORIZED", "Authentication required");
   return identity;
@@ -71,6 +71,22 @@ function ownProfile(user: Identity["user"]) {
   return { name: user.name, ...user.profile };
 }
 
+export function checkOrigin(origins: string[]): RequestHandler {
+  return (req, _res, next) => {
+    const origin = req.get("origin");
+    if (origin && !origins.includes(origin)) throw new HttpError(403, "FORBIDDEN", "Origin not allowed");
+    next();
+  };
+}
+
+export const checkCsrf: RequestHandler = (req, res, next) => {
+  const changesState = !["GET", "HEAD"].includes(req.method);
+  if (changesState && requireIdentity(res).purpose === "session" && req.get("X-Genie-CSRF") !== "1") {
+    throw new HttpError(403, "CSRF_REQUIRED", "Missing browser request header");
+  }
+  next();
+};
+
 export function accountRoutes(auth: AuthService, origins: string[]) {
   const router = Router();
   const session = authenticate(auth);
@@ -96,13 +112,7 @@ export function accountRoutes(auth: AuthService, origins: string[]) {
     res.json({ token: await auth.evaluate(profile) });
   });
 
-  router.use((req, _res, next) => {
-    const origin = req.get("origin");
-    if (origin && !origins.includes(origin)) {
-      throw new HttpError(403, "FORBIDDEN", "Origin not allowed");
-    }
-    next();
-  });
+  router.use(checkOrigin(origins));
   router.post("/auth/register", passwordLimit, async (req, res) => {
     const user = await auth.register(registrationSchema.parse(req.body));
     res.status(201).json({ data: user });
@@ -114,14 +124,7 @@ export function accountRoutes(auth: AuthService, origins: string[]) {
     res.json({ data: { user: result.user, expiresAt: result.expiresAt } });
   });
 
-  router.use(session);
-  router.use((req, res, next) => {
-    const changesState = !["GET", "HEAD"].includes(req.method);
-    if (changesState && requireIdentity(res).purpose === "session" && req.get("X-Genie-CSRF") !== "1") {
-      throw new HttpError(403, "CSRF_REQUIRED", "Missing browser request header");
-    }
-    next();
-  });
+  router.use(session, checkCsrf);
   router.get("/auth/me", (_req, res) => {
     res.json({ data: requireIdentity(res).user });
   });
