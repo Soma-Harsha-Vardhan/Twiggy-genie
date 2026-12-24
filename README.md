@@ -2,7 +2,7 @@
 
 A solo project for the India AI Open, AI Engineer Round 2 competition. The goal is a conversational food-ordering assistant that can search menus and respect a user's dietary restrictions.
 
-**Phase 5 adds persistent carts, checkout, order history, tracking and cancellation.** Express uses PostgreSQL and Prisma ORM 7 by default. Browser sessions, evaluation tokens and personal bearer tokens all reach the same account-owned commerce services. Explicit JSON mode supports offline catalogue browsing and public search. Account operations, cart and order routes and authenticated search return 503 in that mode. Delivery is simulated and no payment or dispatch occurs.
+**Phase 6 adds [eight MCP tools](#phase-6-mcp-server) at `/mcp`.** The 28 REST endpoints and the MCP server share Express, PostgreSQL, Prisma ORM 7 and the same commerce rules. Explicit JSON mode supports offline catalogue browsing and public search. Account operations, checkout, authenticated search and MCP require PostgreSQL and return 503 in JSON mode. Delivery is simulated. No payment, dispatch, model key or paid API is involved.
 
 ## Quick start
 
@@ -85,7 +85,6 @@ npm.cmd run db:deploy
 npm.cmd run db:seed
 npm.cmd run db:seed
 npm.cmd run db:verify
-npm.cmd run test:db
 ```
 
 The second seed should report zero new rows. Both bulk inserts run inside one transaction. Existing IDs are skipped, then all fields are compared with the validated source before commit. A mismatch rolls back the transaction. The seed never updates or deletes pre-existing records. The application never seeds or migrates during startup.
@@ -156,7 +155,7 @@ If a check fails, look for the file name, field path or record ID in the error. 
 | `npm run dev` | Starts the Express API with automatic restarts on source changes. |
 | `npm start` | Starts the compiled server after a build. |
 
-A successful isolated check reports **120 restaurants, 6 cities, 3,000 dishes, 40 sample intents and 81 passing tests**. The Phase 5 run passed all 46 PostgreSQL tests (8 catalogue, 12 account and 26 commerce), for **127 total** with zero skipped. The 89 earlier tests remain included. Running conversations against sample intents remains future work.
+The Phase 6 run validated **120 restaurants, 6 cities, 3,000 dishes and 40 sample intents**. All **139 tests** passed with zero skipped. The 81 isolated tests and 46 existing PostgreSQL tests remain intact. The 12 new MCP tests bring PostgreSQL coverage to 58. Running conversations against sample intents remains future work.
 
 For the full integration suite use a separate PowerShell session with an existing, disposable local PostgreSQL database whose name ends in `_test`. Enter its private local connection string at the hidden prompt. These overrides last for this terminal only. Close it before switching back to the development branch.
 
@@ -426,7 +425,115 @@ At the exact boundary the new stage applies. Tracking, history, detail and cance
 | 409 | `CART_CHANGED`, `PROFILE_CHANGED`, `PRICE_CHANGED`, `INVALID_CONFIRMATION`, `CONFIRMATION_EXPIRED` or `CONFIRMATION_ALREADY_USED`. Check history, then preview again if needed. |
 | 409 | `ORDER_ALREADY_CANCELLED` or `CANCELLATION_NOT_ALLOWED`. Check tracking. |
 
-The simulator runs on demand. No push stream, background dispatch, incident recovery, payment, MCP server, frontend or model runs in Phase 5. Expired records have no retention job yet. See [checkout architecture](ARCHITECTURE.md#commerce-transactions) for the concurrency and storage trade-offs.
+The simulator runs on demand. Push updates, incident recovery, payments, a frontend and model integration remain outside this build. Expired records have no retention job yet. See [checkout architecture](ARCHITECTURE.md#commerce-transactions) for the concurrency and storage trade-offs.
+
+## Phase 6 MCP server
+
+The [official TypeScript SDK v1](https://github.com/modelcontextprotocol/typescript-sdk/blob/v1.x/docs/server.md) is pinned to `@modelcontextprotocol/sdk@1.32.3` for both server and client. It uses the existing Zod 4.6.7 installation. The app runs on Node 22.16.0. Phase 6 needs no new migration or environment setting. Use the [local verification commands](#verification-commands) above to start the compiled backend on a dedicated seeded test database. Check that port 3000 belongs to this test server before creating users.
+
+Connect to `http://127.0.0.1:3000/mcp` using [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports). Send the evaluation or personal MCP token as `Authorization: Bearer <token>` on **every** request. The [evaluator contract](#evaluator-contract) is unchanged. Browser session cookies cannot authenticate MCP. Omit Origin in non-browser clients or configure its exact value through `CORS_ORIGINS`. Use HTTPS remotely.
+
+The SDK handles initialize, initialized, tools/list and tools/call. Negotiation was tested with 2025-03-26, 2025-06-18 and 2025-11-25. Send one message per POST with JSON Content-Type, Accept covering both `application/json` and `text/event-stream` and the negotiated MCP-Protocol-Version on subsequent calls. This stateless endpoint returns JSON for requests and HTTP 202 for accepted notifications. It issues no transport session ID. Authenticated GET and DELETE return 405.
+
+### Tool contracts
+
+Discovery publishes input and output JSON schemas from [schemas.ts](src/mcp/schemas.ts). Arguments are flat JSON objects unless a nested `constraints` object is shown. All amounts are integer rupees. Unknown fields, caller-supplied prices, identity fields and confirmation overrides are rejected.
+
+| Tool | Input | Successful structured result |
+| --- | --- | --- |
+| `search_restaurants` | All optional. See filters below. | `locationSource`, `pagination`, `restaurants[]` with original IDs, ratings, availability, match counts and eligible dishes with unit and total price, spice, dietary labels and ETA |
+| `get_menu` | `restaurantId`, optional `page` and `limit` (10 by default, max 25) | `restaurant` including `is_open`, `pagination` and `dishes[]` with `dietaryEligible` and single-portion `withinBudget`. Closed venues allow browsing. |
+| `add_to_cart` | `dishId` and optional `quantity` by default. See operations below. | Updated cart with the same decision and totals as `view_cart` |
+| `view_cart` | `{}` | Cart with restaurant, items, unit and line prices, subtotal, payable, budget, remaining, exceeded, delivery, cartVersion, constraints and safety.allowed |
+| `preview_order` | `{}` or `{"constraints":{...}}` | Cart, stage 1, `confirmationId`, `expiresAt` and `requiresSecondConfirmation`. No order yet. |
+| `place_order` | `confirmationId` from the approved stage | `PLACED`, payable, orderId and order, or `SECOND_CONFIRMATION_REQUIRED`, payable, stage 2, new confirmationId, expiry and action |
+| `track_order` | `orderId` (UUID) | Order summary with status, restaurant, lines, delivery, amounts, timestamps, timeline and `canCancel` |
+| `cancel_order` | `orderId` (UUID) | Same order summary with `CANCELLED` and an appended event. Allowed only before preparation. |
+
+**Search filters.** Use `cuisine`, `restaurantName`, `dishName`, `diet`, `jainFriendly`, `excludeAllergens`, `minRestaurantRating`, `minDishRating`, `minSpiceLevel`, `maxSpiceLevel`, `minPrice`, `maxPrice`, `priceBelow`, `maxEtaMinutes`, `quantity` (1–20) and `isOpen` (true only). `sortBy` accepts `lowestPrice`, `highestRating` or `fastestDelivery`. Page numbers start at 1. `limit` defaults to 3 restaurants and caps at 5. `dishLimit` defaults to 3 matches per restaurant and caps at 25. The saved city, diet, allergens and budget apply to each match. Price filters apply to the requested portions. Only `priceBelow` is exclusive.
+
+**Cart edits.** Omit `operation` or use `add` to increment by `quantity` (default 1). `set` requires an exact quantity. `replace` needs the old `dishId` and a different `replacementDishId`, retaining quantity unless provided. `remove` needs only the existing `dishId` alongside the operation. `{"operation":"clear"}` takes no other fields. Ask before clearing. For add, set, replace and preview, pass active ordering limits in `constraints`. Supported keys are `budget`, `maxPrice`, `priceBelow`, `diet`, `allergens`, `minSpiceLevel`, `maxSpiceLevel` and `maxEtaMinutes`. Search alone does not change the cart. Persisted constraints tighten until explicit clear or purchase.
+
+### Example tool calls
+
+Use IDs returned by your own search. These examples illustrate one local run with a ₹300 vegetarian profile avoiding peanuts.
+
+```json
+{"name":"search_restaurants","arguments":{"minSpiceLevel":4,"priceBelow":300,"maxEtaMinutes":30,"sortBy":"fastestDelivery"}}
+```
+
+```json
+{"name":"get_menu","arguments":{"restaurantId":"R085","limit":25}}
+```
+
+```json
+{"name":"add_to_cart","arguments":{"dishId":"D2114","quantity":1,"constraints":{"minSpiceLevel":4,"priceBelow":300,"maxEtaMinutes":30}}}
+```
+
+Call `view_cart` and `preview_order` with `{}`. The SDK returns `structuredContent` and matching JSON text. Selected fields of the preview were
+
+```json
+{"payable":272,"delivery":{"city":"Bengaluru","locationSource":"city","etaMinutes":19},"stage":1,"requiresSecondConfirmation":false,"confirmationId":"<private>"}
+```
+
+Show the items, amount and ETA. Wait for explicit approval before calling `place_order` with `{"confirmationId":"<private>"}`. Above ₹2,000 the first approval returns a successful pending result. Selected fields from the high-value demo were
+
+```json
+{"status":"SECOND_CONFIRMATION_REQUIRED","payable":2176,"stage":2,"confirmationId":"<new private ID>"}
+```
+
+Stop and ask again. Only after a separate approval submit the **new** ID. `PLACED` includes an `orderId` for `track_order` and, if explicitly requested while eligible, `cancel_order`. Exactly ₹2,000 needs one approval. A server can enforce the sequence of IDs but the assistant must obtain genuine consent.
+
+**Failures.** HTTP 401 means missing or invalid bearer credentials, 403 a disallowed origin and 413 an oversized message (32 KiB limit). The SDK handles malformed JSON-RPC, unknown methods, unknown tools and invalid arguments. Business failures set `isError: true` with a JSON text receipt such as `{"error":{"code":"CART_CHANGED","message":"Your cart changed. Preview it again."}}`. Check `isError` before reading structured success data. After uncertain delivery check cart and REST order history before retrying. Keep tokens and confirmation IDs out of logs and model transcripts.
+
+### Official client demonstration
+
+Start the backend in the [local verification terminal](#verification-commands). In a second PowerShell window at the project root run
+
+```powershell
+$env:PORT = '3000'
+npm.cmd run mcp:demo
+npm.cmd run mcp:demo -- --high-value
+```
+
+Each run creates a fresh evaluation profile, discovers tools, selects a matching dish at runtime, reads its menu, builds a cart, previews, asks for `YES` at each approval and tracks the order. Any other answer stops placement. The high-value run uses a ₹5,000 profile and enough portions to exceed ₹2,000. The script closes the client and revokes its token on normal completion or error. Synthetic users and orders remain in local PostgreSQL.
+
+Run `npm.cmd run test:mcp` in a terminal configured with the guarded local database overrides above. The suite starts its own ephemeral HTTP listener. The handoff test gives A and B the same account. A adds and previews, B sees that cart and changes quantity, A gets `CART_CHANGED`, then both can track one fresh purchase. A third account sees a separate cart and cannot use the approval, track or cancel the order. Two independent personal tokens also share one registered cart.
+
+### MCP Inspector on Windows x64
+
+The [official Inspector](https://github.com/modelcontextprotocol/inspector) 2.20.0 requires Node `^22.23.4 || ^24.22.1 || >=26.12.1`. These PowerShell commands install a separate Node 24.24.0 under the ignored `.cache` directory. The application stays on Node 22.16.0 and SDK v1. Inspector CLI discovery and `search_restaurants` were verified against the compiled server. The interactive GUI walkthrough is pending.
+
+1. Start the isolated server on port 3000 as in [verification commands](#verification-commands). In a second PowerShell window run the following from the project root. The first two installs are needed only once.
+
+```powershell
+$dir = Join-Path (Get-Location) '.cache\inspector'
+npm.cmd install --prefix $dir --ignore-scripts --no-audit --no-fund --save-exact node-win-x64@24.24.0
+$node = Join-Path $dir 'node_modules\node-win-x64\bin\node.exe'
+$npm = Join-Path (Split-Path (Get-Command npm.cmd).Source) 'node_modules\npm\bin\npm-cli.js'
+& $node $npm install --prefix $dir --ignore-scripts --no-audit --no-fund --save-exact @modelcontextprotocol/inspector@2.20.0
+$bin = Join-Path $dir 'node_modules\@modelcontextprotocol\inspector\clients\launcher\build\index.js'
+& $node $bin --web --transport http --protocol-era legacy --server-url http://127.0.0.1:3000/mcp
+```
+
+2. Open the private local Inspector URL it supplies. For this local test only, disable clipboard history and sync before copying a temporary credential. In a third window run
+
+```powershell
+$base = 'http://127.0.0.1:3000'
+$body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":300}'
+$issued = Invoke-RestMethod "$base/api/eval/token" -Method Post -ContentType 'application/json' -Body $body
+$headers = @{ Authorization = "Bearer $($issued.token)" }
+Set-Clipboard -Value $headers.Authorization
+```
+
+3. Select Streamable HTTP (`http`), `http://127.0.0.1:3000/mcp` and the legacy protocol era for the 2025 handshake. Set the custom header `Authorization` by pasting the complete value including `Bearer ` once. Clear the clipboard immediately with `Set-Clipboard -Value ''`. Avoid saving credentials in a catalog. If a browser sends an Origin, set `$env:CORS_ORIGINS` in the backend terminal to that exact local origin and restart the backend.
+4. Connect and list tools. Expect eight. In Tools run `search_restaurants` with the example arguments above. Copy a returned restaurant ID into `get_menu`. Use a matching dish for `add_to_cart`, run `view_cart` and `preview_order`, then follow the approval steps above. Keep the raw tool panel private because it contains the approval ID. Use the resulting order ID for `track_order`. To test cancellation use a fresh eligible order before preparation starts.
+5. Disconnect, remove the header, close Inspector and revoke the temporary token in the third window.
+
+```powershell
+Invoke-RestMethod "$base/api/auth/logout" -Method Post -Headers $headers
+Remove-Variable issued, headers
+```
 
 ## Search from the command line
 
@@ -500,9 +607,9 @@ The seven v1 labels are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` a
 | User interface | Command-line validation | React, TypeScript, Vite, Tailwind CSS |
 | Backend | Express 5, Helmet, CORS, dotenv, selectable repositories, readiness, search, pricing, carts, confirmations, orders and simulated delivery | Server-Sent Events, group orders and Genie Rescue |
 | Identity | Argon2id, cookie sessions, profiles, evaluation tokens and personal bearer tokens | Account recovery, token retention jobs and shared rate limiting |
-| Model integration | None | Official MCP TypeScript SDK and an LLM with tool calling |
+| Assistant integration | Streamable HTTP MCP server, eight tools and an official SDK demo client | Genie web agent and an LLM with tool calling |
 
-Catalogue operations remain read-only. The future Genie agent and external AI assistants will use the same MCP tools. The `/mcp` server is still planned. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
+Catalogue operations remain read-only. External clients can use the same `/mcp` tools planned for the Genie agent. The endpoint currently supports bearer credentials and request/response operations only. OAuth discovery, subscriptions and resumable streams are outside this phase. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
 
 ## AI usage log
 
@@ -514,5 +621,6 @@ Catalogue operations remain read-only. The future Genie agent and external AI as
 | 2026-12-23 | OpenAI Codex | Added Prisma 7, catalogue migration, transactional seeding, database verification, PostgreSQL repository, readiness and parity tests. | Verified 61 isolated tests and 8 database tests with PostgreSQL 17 locally. Verified a clean build and production startup without dataset files. Neon DNS blocked the remote run. |
 | 2026-12-23 | OpenAI Codex | Added Phase 4 migration, Argon2id authentication, profiles, evaluation and personal tokens, authenticated search, tests and documentation. Reused a loopback connection after intermittent Windows socket resets. | Verified 69 isolated tests, 20 PostgreSQL tests and 19 compiled HTTP requests on an isolated PostgreSQL 17 instance. Prisma reported no schema difference. The developer subsequently confirmed the two-migration Neon baseline. |
 | 2026-12-23 | OpenAI Codex | Implemented Phase 5 carts, checkout, approval stages, order snapshots, timeline and cancellation. Resumed the interrupted review, tightened expiry and cancellation handling and added a PowerShell walkthrough. | 81 isolated and 46 local PostgreSQL tests passed. Verified production compilation, 42 HTTP checks and both walkthrough modes. Neon deployment remains a separate manual step. |
+| 2026-12-23 | OpenAI Codex | Added Phase 6 stateless MCP, typed tools, real client tests, the approval demo and Inspector instructions. | Passed 81 isolated and 58 local PostgreSQL tests. Verified both compiled checkout paths and Inspector CLI list and search. GUI testing remains pending. |
 
 The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. No model is called at runtime.

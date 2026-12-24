@@ -13,7 +13,7 @@ export function routes(repository: MenuRepository, auth?: AuthService | null) {
   router.get("/api/restaurants", api.list);
   router.get("/api/restaurants/:restaurantId", api.details);
   router.get("/api/restaurants/:restaurantId/menu", api.menu);
-  if (auth) router.post("/api/search", authenticate(auth, true));
+  if (auth) router.post("/api/search", authenticate(auth, "optional"));
   if (auth === null) {
     // The offline JSON server has no account store. Never downgrade an authenticated search.
     router.use(["/api/auth", "/api/eval", "/api/profile", "/api/search", "/api/cart", "/api/orders"], (req, _res, next) => {

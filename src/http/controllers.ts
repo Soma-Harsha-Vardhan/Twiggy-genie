@@ -7,6 +7,7 @@ import { searchMenu, searchRequestSchema } from "../services/search.js";
 import { HttpError } from "./middleware.js";
 import { currentIdentity } from "../auth/http.js";
 import { restrictedProfile } from "../auth/profile.js";
+import { paginate } from "../services/pagination.js";
 
 const noQuery = z.strictObject({});
 const page = z.int().min(1).max(1_000_000);
@@ -33,15 +34,6 @@ const menuQuery = z.strictObject({
 
 const searchBody = searchRequestSchema.extend({ page: page.default(1), limit: limit.default(25) });
 const signedInSearch = searchBody.extend({ profile: searchBody.shape.profile.partial().optional() });
-
-function paginate<T>(rows: T[], options: { page: number; limit: number }) {
-  const { page, limit } = options;
-  const start = (page - 1) * limit;
-  return {
-    items: rows.slice(start, start + limit),
-    pagination: { page, limit, total: rows.length, totalPages: Math.ceil(rows.length / limit) },
-  };
-}
 
 export function controllers(repository: MenuRepository) {
   async function lookup(req: Request) {

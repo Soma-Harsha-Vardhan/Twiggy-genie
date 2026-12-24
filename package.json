@@ -16,6 +16,8 @@
     "db:studio": "tsx prisma/admin.ts studio",
     "db:check": "tsx prisma/admin.ts check",
     "test:db": "tsx --test tests/database/*.test.ts",
+    "test:mcp": "tsx --test tests/database/mcp.test.ts",
+    "mcp:demo": "tsx scripts/mcp-demo.ts",
     "predev": "npm run db:generate",
     "dev": "tsx watch src/server.ts",
     "prebuild": "npm run db:generate",
@@ -29,6 +31,7 @@
     "check": "npm run typecheck && npm run validate:dataset && npm test && npm run build"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "argon2": "0.44.0",

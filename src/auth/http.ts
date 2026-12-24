@@ -34,12 +34,16 @@ function credential(req: Request, auth: AuthService) {
   return { raw, transport: "cookie" as const };
 }
 
-export function authenticate(auth: AuthService, optional = false): RequestHandler {
+export function authenticate(auth: AuthService, mode: "required" | "optional" | "bearer" = "required"): RequestHandler {
   return async (req, res, next) => {
     const input = credential(req, auth);
-    if (!input && optional) return next();
-    const identity = input && await auth.authenticate(input.raw, input.transport);
-    if (!identity) throw new HttpError(401, "UNAUTHORIZED", "Authentication required");
+    if (!input && mode === "optional") return next();
+    const identity = input && (mode !== "bearer" || input.transport === "bearer")
+      && await auth.authenticate(input.raw, input.transport);
+    if (!identity) {
+      if (mode === "bearer") res.set("WWW-Authenticate", 'Bearer realm="twiggy-genie"');
+      throw new HttpError(401, "UNAUTHORIZED", "Authentication required");
+    }
     res.locals.identity = identity;
     res.set("Cache-Control", "no-store");
     next();
@@ -74,7 +78,7 @@ function ownProfile(user: Identity["user"]) {
 export function checkOrigin(origins: string[]): RequestHandler {
   return (req, _res, next) => {
     const origin = req.get("origin");
-    if (origin && !origins.includes(origin)) throw new HttpError(403, "FORBIDDEN", "Origin not allowed");
+    if (origin !== undefined && !origins.includes(origin)) throw new HttpError(403, "FORBIDDEN", "Origin not allowed");
     next();
   };
 }

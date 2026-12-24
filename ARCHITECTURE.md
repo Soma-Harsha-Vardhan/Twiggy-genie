@@ -2,7 +2,7 @@
 
 ## Implemented scope
 
-Phase 5 adds twelve protected cart and order routes to the six public catalogue and health routes and ten account routes. Prisma ORM 7 manages PostgreSQL storage. The offline JSON repository supports public catalogue operations only. The MCP server, agent, frontend, push updates and incident recovery remain planned.
+Phase 6 exposes eight tools on `/mcp` alongside 28 REST endpoints. Express shares authentication, search and commerce services across both interfaces. Prisma ORM 7 manages PostgreSQL storage. The offline JSON repository supports public catalogue operations only. The Genie agent, frontend, push updates and incident recovery remain planned.
 
 ## System design
 
@@ -24,6 +24,13 @@ flowchart TB
     browser["Browser session cookie"] --> api
     evaluator["Evaluation client"] -->|POST /api/eval/token| api
     routes --> auth["AuthService"]
+    external["External MCP clients"] -->|Streamable HTTP| mcp["Express /mcp"]
+    mcp -->|Bearer only| auth
+    mcp --> tools["Request-scoped SDK server and Zod tools"]
+    identity --> tools
+    tools --> repo
+    tools --> search
+    tools --> commerce
     auth -->|Shared Prisma client| db
     auth --> identity["Current user and profile"]
     identity -->|Merge restrictions| search
@@ -50,11 +57,8 @@ flowchart TB
     ui["React, Vite and Tailwind CSS"] -->|HTTP| agent["Genie agent and MCP client"]
     agent -->|Server-Sent Events| ui
     agent <-->|Tool calling| llm["LLM"]
-    agent -->|MCP| mcp["Shared MCP tool server"]
-    external["External AI assistants"] -->|MCP| mcp
+    agent -.->|Streamable HTTP| mcp
   end
-
-  mcp -.->|HTTP| api
 ```
 
 ## HTTP lifecycle and module boundaries
@@ -76,6 +80,7 @@ flowchart TB
 | `/api/auth/*` | Register, log in, log out, retrieve identity and manage personal tokens. |
 | `GET /api/profile` and `PATCH /api/profile` | Read and edit only the current user's profile. |
 | `POST /api/eval/token` | Create a fresh evaluation identity with one bearer token. |
+| `POST /mcp` | Authenticate each message and let the official SDK handle negotiation, tool discovery and invocation. |
 
 See the [API examples](README.md#commerce-api) for field names, status codes and responses.
 
@@ -87,7 +92,7 @@ See the [API examples](README.md#commerce-api) for field names, status codes and
 4. A login sends the secret only as an HttpOnly, host-only cookie at `/` with `SameSite=Strict`. Production sets `Secure` and the `__Host-` prefix. The account router checks any supplied browser origin against `CORS_ORIGINS`. Login and registration require JSON. Cookie-authenticated mutations require a custom header, forcing a browser preflight across origins. Keep the allowlist narrow and serve the frontend and API on the same site. See [OWASP session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
 5. The public evaluator endpoint ignores prior credentials. A nested Prisma write creates a user, profile and evaluation token together. Registration similarly creates the user and profile atomically. An evaluation account has no password or email. Token creation never consults sample intents. A personal bearer belongs to an existing registered account and requires a browser session created less than ten minutes ago.
 6. `authenticate` in `src/auth/http.ts` resolves an explicit bearer first, otherwise a session cookie. A bad header cannot fall back to a cookie or anonymous search. Lookup requires an unrevoked, unexpired record, a compatible purpose and an existing owner and profile. Missing or invalid credentials on protected routes return 401. The middleware places the identity in `res.locals` for that request only. Queries use the authenticated user ID. Personal token revocation matches owner, purpose and token ID together.
-7. Logout marks the current record revoked. Browser logout also clears the cookie. Other sessions stay active. Evaluation and personal tokens use the bearer header only. Personal tokens cannot change restrictions or issue credentials. The future MCP service must resolve the same identity before invoking commerce operations.
+7. Logout marks the current record revoked. Browser logout also clears the cookie. Other sessions stay active. Evaluation and personal tokens use the bearer header only. Personal tokens cannot change restrictions or issue credentials. MCP rejects cookie sessions even if supplied as bearer tokens.
 
 ### Authoritative search profile
 
@@ -307,27 +312,52 @@ All offsets are measured from placement. `src/commerce/orders.ts` compares the i
 
 This design works when a process sleeps between requests and requires no timer, queue or worker. It needs a reasonably synchronized clock across instances. No new events are written while nobody reads an order. Future SSE delivery can use the same owner-scoped timeline. The menu ETA in minutes remains independent of simulator seconds.
 
-## Future contract
+## MCP transport and cross-assistant continuity
 
-`POST /api/eval/token` is implemented. The future authenticated endpoint `/mcp` will accept bearer credentials. Genie and external assistants must share these tools with their exact names.
+`src/mcp/transport.ts` runs after Helmet and the safe request logger, before REST JSON parsing. It checks any Origin against the exact allowlist, handles CORS preflight and requires a bearer token for operations. `AuthService` checks the digest, purpose, account, expiry and revocation on each request. A client can omit Origin. Browser cookies alone grant no access.
 
-```text
-search_restaurants   get_menu       add_to_cart   view_cart
-preview_order        place_order    track_order   cancel_order
+Each authenticated POST owns a fresh `McpServer` and `WebStandardStreamableHTTPServerTransport`. The adapter forwards the bounded body and protocol headers to the SDK, which handles JSON-RPC and returns a Web Response. Express writes its status and JSON bytes and closes the SDK server on response close. Stateless mode uses no session ID, SSE listener, sticky routing or shared user variable. A dropped connection does not undo a committed purchase.
+
+```mermaid
+sequenceDiagram
+  participant A as Assistant A
+  participant B as Assistant B
+  participant M as Express /mcp and SDK
+  participant S as Auth and commerce services
+  participant P as PostgreSQL
+  A->>M: initialize, initialized notification, tools/list
+  Note over M,S: Each message authenticates independently
+  A->>M: search_restaurants, add_to_cart
+  M->>S: Validated arguments and server identity
+  S->>P: Save cart for this user
+  B->>M: view_cart with same account
+  M-->>B: Same lines and version
+  A->>M: preview_order
+  M-->>A: Quote and single-use ID
+  B->>M: add_to_cart with operation set
+  M->>S: Validate new quantity
+  S->>P: Increment version and revoke unused IDs
+  A->>M: place_order with old approval
+  M-->>A: CART_CHANGED
+  A->>M: Fresh preview, then approved placement
+  M->>S: Recheck and consume approval
+  S->>P: Commit order, timeline and cleared cart together
+  M-->>A: PLACED with order ID
+  B->>M: track_order with same order ID
+  M-->>B: Owner-scoped timeline
 ```
 
-The future tools can translate validated inputs to the existing routes. `preview_order` returns the amount, expiry and first ID. `place_order` handles both stages. A 202 response must prompt a fresh user decision. Future Genie Rescue can attach a separate repeatable incident stream to order IDs for delays, rejections, unavailable items, partner reassignment and revised ETAs. Keep the unique normal milestones and purchase snapshots intact. A proposed substitution or new purchase needs user approval. Group ordering, preference memory, AI evaluation records and recovery automation remain planned.
+`src/mcp/schemas.ts` defines discovery and runtime contracts. `src/mcp/tools.ts` translates inputs directly to the same repository and services as REST. Search uses the saved city and intersects restrictions. The cart keeps explicit ordering limits. Both checkout stages follow the confirmation state machine above. A normal MCP result with `SECOND_CONFIRMATION_REQUIRED` means the client must show the amount and pause for a separate approval. MCP HTTP 202 acknowledges notifications. REST uses 202 for the second approval step.
 
-## Proposed request flow
+**Deployment.** Use TLS for remote access. Preserve Authorization, Origin, Accept, Content-Type and MCP-Protocol-Version through the proxy. Disable body/header capture and caching of private responses. Use a shared seeded PostgreSQL database and budget pool connections across replicas. Building eight tool registrations per request costs CPU but makes identity isolation easy to audit. There is no schema migration for Phase 6.
 
-1. The future browser sends a request to the Genie agent and receives progress through Server-Sent Events (SSE).
-2. Genie uses a Model Context Protocol (MCP) client built with the official TypeScript SDK. Both Genie and external assistants call the same MCP tools with the same schemas. Genie has no private commerce shortcut.
-3. The shared MCP server calls the Commerce API over HTTP using the authenticated user's bearer credential. The existing API owns all price, ETA, diet and allergen decisions. Model-generated text cannot grant permission to bypass a restriction.
-4. Genie presents the validated quote, waits for consent and follows the checkout sequence above. It must never automatically resubmit the second ID.
+## Planned integrations
+
+The future Genie agent will call these same tools through an official MCP client using a user-scoped credential held on the server. Browser progress via SSE is separate from the MCP transport. The agent must show the quote and wait at each approval stage. Future Genie Rescue can associate repeatable incident events with existing order IDs while preserving purchase snapshots and normal milestones. Substitutions need fresh approval. Group ordering, preference memory and automated evaluations remain planned.
 
 ## Trust boundaries
 
-- Treat all external names and text as untrusted data. HTTP restaurant responses and search results omit descriptions. The future MCP server should return structured fields and keep external content separate from instructions and tool authorization.
+- Treat all external names and text as untrusted data. REST and MCP omit descriptions. The tools validate allowlisted fields before serializing both structured results and text. Names cannot authorize actions. Clients must keep credentials and confirmation IDs out of transcripts and logs.
 - Keep sample intents and their expected outcomes outside the production catalogue import and model context. Future evaluations should compare outcomes only after the run.
 - The search service validates profiles and filters at runtime using strict Zod objects. Unknown labels and unrecognised fields fail validation. A future agent should clarify ambiguous restrictions.
 - The decision covers declared labels only. A dish passing this check says nothing about unlisted ingredients, kitchen practices, stock or restaurant availability.

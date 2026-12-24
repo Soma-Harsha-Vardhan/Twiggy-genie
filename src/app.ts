@@ -8,6 +8,7 @@ import { accountRoutes } from "./auth/http.js";
 import { commerceRoutes } from "./commerce/http.js";
 import type { CommerceService } from "./commerce/service.js";
 import type { MenuRepository } from "./repository.js";
+import { mountMcp } from "./mcp/transport.js";
 
 interface AppOptions {
   commerce?: CommerceService;
@@ -23,6 +24,7 @@ export function createApp(repository: MenuRepository, options: AppOptions = {}) 
   app.use(helmet());
   app.use(requestLogger(options.log ?? console.log));
   const origins = options.corsOrigins ?? [];
+  mountMcp(app, repository, origins, options.auth, options.commerce);
   app.use(cors({
     origin: origins, credentials: true, methods: ["GET", "POST", "PATCH", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Genie-CSRF"],
