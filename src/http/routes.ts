@@ -16,7 +16,7 @@ export function routes(repository: MenuRepository, auth?: AuthService | null) {
   if (auth) router.post("/api/search", authenticate(auth, "optional"));
   if (auth === null) {
     // The offline JSON server has no account store. Never downgrade an authenticated search.
-    router.use(["/api/auth", "/api/eval", "/api/profile", "/api/search", "/api/cart", "/api/orders"], (req, _res, next) => {
+    router.use(["/api/auth", "/api/eval", "/api/profile", "/api/search", "/api/cart", "/api/orders", "/api/chat"], (req, _res, next) => {
       if (req.baseUrl === "/api/search" && !req.headers.authorization && !req.headers.cookie) return next();
       throw new HttpError(503, "AUTH_UNAVAILABLE", "Account storage is unavailable");
     });

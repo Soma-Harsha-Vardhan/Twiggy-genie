@@ -37,6 +37,15 @@ export type Identity = {
 };
 
 export class AuthService {
+  // Only /mcp can redeem a temporary delegation. The original login must still be valid.
+  private readonly grants = new Map<string, { tokenId: string; expires: number }>();
+
+  delegate(identity: Identity) {
+    const { raw, digest } = newToken();
+    this.grants.set(digest, { tokenId: identity.tokenId, expires: Date.now() + 30_000 });
+    return { raw, revoke: () => this.grants.delete(digest) };
+  }
+
   constructor(
     private readonly db: Prisma.TransactionClient,
     readonly config = authConfig(),
@@ -97,14 +106,17 @@ export class AuthService {
     return raw;
   }
 
-  async authenticate(raw: string, transport: "cookie" | "bearer"): Promise<Identity | null> {
+  async authenticate(raw: string, transport: "cookie" | "bearer" | "mcp"): Promise<Identity | null> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(raw)) return null;
+    const digest = tokenDigest(raw);
+    const grant = transport === "mcp" ? this.grants.get(digest) : undefined;
+    if (grant && grant.expires <= Date.now()) return null;
     const token = await this.db.accessToken.findUnique({
-      where: { digest: tokenDigest(raw), revokedAt: null, expiresAt: { gt: this.now() } },
+      where: { ...(grant ? { id: grant.tokenId } : { digest }), revokedAt: null, expiresAt: { gt: this.now() } },
       select: { id: true, purpose: true, createdAt: true, user: { select: safeUser } },
     });
     if (!token?.user?.profile) return null;
-    if ((transport === "cookie") !== (token.purpose === "session")) return null;
+    if (!grant && (transport === "cookie") !== (token.purpose === "session")) return null;
     if ((token.user.accountType === "evaluation") !== (token.purpose === "evaluation")) return null;
     return {
       user: publicUser(token.user), tokenId: token.id, purpose: token.purpose, createdAt: token.createdAt,

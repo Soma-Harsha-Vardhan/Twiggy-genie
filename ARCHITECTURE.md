@@ -2,11 +2,11 @@
 
 ## Implemented scope
 
-Phase 6 exposes eight tools on `/mcp` alongside 28 REST endpoints. Express shares authentication, search and commerce services across both interfaces. Prisma ORM 7 manages PostgreSQL storage. The offline JSON repository supports public catalogue operations only. The Genie agent, frontend, push updates and incident recovery remain planned.
+Phase 7 adds a React browser app and `POST /api/chat` alongside the existing 28 REST endpoints and eight `/mcp` tools. Express serves everything on one port. Prisma ORM 7 manages PostgreSQL storage. The offline JSON repository supports public catalogue operations only.
 
 ## System design
 
-The current and planned components are labelled separately. Dotted lines show future connections. Both Genie and external assistants will reach commerce operations through one MCP tool server.
+Genie and external assistants both use the official MCP protocol over HTTP. The browser talks only to its own origin.
 
 ```mermaid
 flowchart TB
@@ -51,13 +51,15 @@ flowchart TB
     search --> pricing["Portion pricing and limits"]
     search --> delivery["Destination and ETA"]
     search --> results["Matching dishes by restaurant"]
-  end
-
-  subgraph planned["Planned — future phases"]
-    ui["React, Vite and Tailwind CSS"] -->|HTTP| agent["Genie agent and MCP client"]
-    agent -->|Server-Sent Events| ui
-    agent <-->|Tool calling| llm["LLM"]
-    agent -.->|Streamable HTTP| mcp
+    ui["React, TypeScript and Vite"] -->|Account routes| api
+    ui -->|POST /api/chat| chat["Session, CSRF and conversation"]
+    chat --> auth
+    chat --> agent["Rules and Zod plan"]
+    chat --> approval["Checkout controller"]
+    agent --> client["Official MCP client"]
+    approval --> client
+    client -->|Loopback Streamable HTTP| mcp
+    chat -->|Server-Sent Events| ui
   end
 ```
 
@@ -81,6 +83,7 @@ flowchart TB
 | `GET /api/profile` and `PATCH /api/profile` | Read and edit only the current user's profile. |
 | `POST /api/eval/token` | Create a fresh evaluation identity with one bearer token. |
 | `POST /mcp` | Authenticate each message and let the official SDK handle negotiation, tool discovery and invocation. |
+| `POST /api/chat` | Validate one action, bind a conversation to the authenticated credential, execute tools and stream safe events. |
 
 See the [API examples](README.md#commerce-api) for field names, status codes and responses.
 
@@ -351,15 +354,111 @@ sequenceDiagram
 
 **Deployment.** Use TLS for remote access. Preserve Authorization, Origin, Accept, Content-Type and MCP-Protocol-Version through the proxy. Disable body/header capture and caching of private responses. Use a shared seeded PostgreSQL database and budget pool connections across replicas. Building eight tool registrations per request costs CPU but makes identity isolation easy to audit. There is no schema migration for Phase 6.
 
-## Planned integrations
+## Web ordering and approval
 
-The future Genie agent will call these same tools through an official MCP client using a user-scoped credential held on the server. Browser progress via SSE is separate from the MCP transport. The agent must show the quote and wait at each approval stage. Future Genie Rescue can associate repeatable incident events with existing order IDs while preserving purchase snapshots and normal milestones. Substitutions need fresh approval. Group ordering, preference memory and automated evaluations remain planned.
+```mermaid
+sequenceDiagram
+  participant U as Browser
+  participant C as Chat controller
+  participant A as Rules and conversation
+  participant K as Checkout controller
+  participant M as MCP over loopback
+  U->>C: Session cookie, CSRF, conversation and action
+  C->>C: Resolve account and issue temporary grant
+  C->>A: Validated user turn
+  A->>M: Search, then add on selection
+  M-->>C: Typed results from shared services
+  C-->>U: Stream choices, tool outcomes and cart
+  U->>C: Review
+  C->>K: Request preview
+  K->>M: preview_order
+  M-->>K: Quote and secret
+  K-->>U: Safe quote with public revision
+  U->>C: Explicit amount, stage and revision
+  C->>K: Redeem only the matching pending quote
+  K->>M: place_order using server-held secret
+  alt First approval above ₹2000
+    M-->>K: Stage two secret
+    K-->>U: New revision, amount and separate decision
+  else Placed
+    M-->>A: Order ID
+    A->>M: view_cart and track_order
+    C-->>U: Empty cart and order timeline
+  end
+```
+
+1. `web/main.tsx` sends relative URLs and stores only a random public conversation ID in session storage. A tab refresh restores the current cart and can resume the last order. The HttpOnly cookie remains browser-managed. A BroadcastChannel sends change notices without profile or cart data. Other tabs reauthenticate and refresh on notice or focus.
+2. `src/chat/http.ts` requires the normal Origin, authentication and CSRF checks. A same-origin browser on the local listener is accepted. Public hosting needs its exact HTTPS origin in `CORS_ORIGINS`. The conversation key combines the validated credential record ID with the tab ID. Two credentials for one person share persistent commerce state while keeping their prompts and approvals separate.
+3. `AuthService.delegate` generates a 30-second random bearer. Only MCP can resolve its digest back to the original credential record. Every MCP request rechecks the live user, token revocation, purpose and expiry. The client closes and deletes the grant in a finally block. No personal tokens are minted for browser turns. No raw token is put into the plan, event stream or browser JavaScript.
+4. `src/chat/client.ts` uses the actual socket port and a fixed loopback host. The request body, Host header and planner cannot choose a destination. Each turn has six tool calls at most, a 25-second deadline, a six-second connect timeout and an eight-second tool timeout. SSE sends start, tool start/finish, reply, choices, menu, cart, review, order and done events as applicable. Client disconnect cancels pending work. A completed database commit can outlive a disconnect, so the browser never retries an uncertain mutation.
+5. `src/chat/plan.ts` normalizes restricted English and Hinglish phrases into validated actions. Its injectable planner returns unknown data for Zod to check. Only local rules run today. The plan schema has no approval action. `agent.ts` stores the latest visible choices, clarification target, swap version and last order. It forwards applicable search limits when selecting a dish. A swap queries the current menu and eligible matches, filters to the same restaurant, then requires selection and a fresh version check. Final validation happens inside commerce transactions.
+6. `src/chat/checkout.ts` is the only web component that supplies a confirmation secret to `place_order`. The browser receives a revision, amount, stage, quote and expiry. The exact button event must match the current revision, amount and stage. The server takes the pending secret out of circulation before awaiting placement. Text cannot approve. A second approval requires a new button and revision. Failed changes discard the previous approval. The existing transactional checks are authoritative even when another client edits the cart.
+7. A bounded `watch` response calls `track_order` up to five times, four seconds apart. The browser renews the read stream until cancellation or delivery. Each response sends the initial status and subsequent changes. The simulator advances on reads. There is no always-on worker.
+
+**Trade-offs.** Conversation state lives in one Express process, with 30-minute inactivity expiry, a 2,000-entry cap and one active foreground turn per conversation. A restart loses pending web approvals and conversational references. Orders and carts survive. Keep one instance for this milestone, enable loopback HTTP and disable proxy buffering for `/api/chat`. Multiple replicas would need shared conversation state or session affinity. The agent cannot verify a person's real consent outside the button interaction.
+
+## Phase 7.1 decisions and live tracking
+
+```mermaid
+flowchart LR
+  Input[Chat text] --> Normalise[Normalize then parse]
+  Normalise --> Schema[Strict candidate schema]
+  Schema --> State[Conversation per token and tab]
+  State --> SDK[Official MCP client]
+  SDK --> Tools[Authenticated tools]
+  Tools --> Rules[Search and commerce services]
+  Rules --> DB[(PostgreSQL)]
+  Tools --> Validated[Validated tool output]
+  Validated --> Events[Redacted SSE events]
+  Events --> UI[Cards, receipts and tracking]
+  UI -->|Explicit amount button| Gate[Checkout revision and stage check]
+  Gate --> SDK
+```
+
+### Resolving a request
+
+1. `normalize.ts` expands contractions and handles punctuation, currencies and number words. `plan.ts` extracts a restaurant before number conversion, then consumes durations and monetary limits before looking for quantity. The leftover dish phrase becomes a substring filter. Unrecognized restrictions and ambiguous selections trigger clarification.
+2. `recommend.ts` checks clear conflicts against the authenticated profile. A narrower diet and the union of exclusions go to MCP. The tool independently reloads the trusted profile. `searchMenu` checks each dish. An optional callback reports an empty-result reason without changing the public REST response. For example, a time conflict requires an otherwise eligible, affordable candidate and no on-time candidates. When different constraints exclude different dishes the reason can be `COMBINATION`.
+3. Search returns up to three restaurant groups with up to 25 dishes each. Genie shows up to six options at a time, initially taking up to two from each venue. It drains the remaining options before fetching another MCP page. Each displayed list gets a fresh revision. A number refers to that list, and an old button cannot select from a newer list. Explicit alternative searches remove the named dish, cuisine and venue and retain portion count, exclusions and limits. PostgreSQL rechecks mutations even if a displayed choice has aged.
+4. `results.tsx` explains a portion total against the effective search limit. `activity.tsx` separately shows the full cart budget from commerce. Preparation comes from the dish and the travel estimate is ETA minus preparation. Badges compare the displayed choices only. The activity list receives allowlisted numeric arguments, operation names, durations and sanitized results. Raw tool payloads and approval secrets stay on the server.
+
+### Two clocks, one order state
+
+```mermaid
+sequenceDiagram
+  participant UI as Tracking card
+  participant Chat as Chat SSE
+  participant MCP as track_order
+  participant DB as Order events
+  UI->>Chat: Watch owned order
+  loop Bounded watch
+    Chat->>MCP: Authenticated read
+    MCP->>DB: Record elapsed milestones under account lock
+    DB-->>MCP: Order snapshot and timeline
+    MCP-->>Chat: Status, canCancel, ETA, simulationDueAt
+    Chat-->>UI: Snapshot on first read or status change
+  end
+```
+
+The original estimate is placement time plus the quoted ETA. The accelerated due time is placement time plus the final offset saved on that order. `observedAt` lets the browser estimate clock skew. The countdown only changes a label. At zero the UI waits for a server update. `timeline.ts` uses persisted event timestamps, ignores shorter late snapshots for the same order and preserves terminal states. The browser stops watching after delivery or cancellation. An interrupted stream offers a manual status refresh. Cancellation eligibility comes from `canCancel` and the transaction rechecks it at submission.
+
+Future Genie Rescue incidents can be separate, timestamped order events with an optional revised estimate. Extend the validated tracking output and render a separate notification, retaining the original estimate and milestones. No incidents, GPS data or delivery partners are synthesized here.
+
+### Provider boundary
+
+Only local rules run. The injectable `Planner` returns untrusted data. An external candidate must validate as a search or the adapter path asks for clarification. A future asynchronous provider would need a verified free quota, server-only configuration, timeouts, a privacy review, deterministic fallback and regression comparisons. Keep every mutation and approval outside the model. No provider SDK or key is required today.
+
+## Evaluation boundary and future work
+
+`scripts/eval-chat.ts` alone reads the official scenarios for this walkthrough. It requires a local `_test` database and creates a fresh evaluation identity for each scenario. The driver receives profile and text only, then follows the first suggestion through review. The independent scorer checks declared labels, totals, disallowed fields, approval sequencing and applicable expectations after execution. It records tool outcomes and durations without prompts, credentials, address or confirmation secrets. This is a local milestone check. It does not reproduce the organisers' evaluator.
+
+Future Genie Rescue can associate repeatable incident events with existing order IDs while preserving purchase snapshots and normal milestones. Substitutions need fresh approval. Preference inference, group ordering and a hosted model adapter remain future work.
 
 ## Trust boundaries
 
 - Treat all external names and text as untrusted data. REST and MCP omit descriptions. The tools validate allowlisted fields before serializing both structured results and text. Names cannot authorize actions. Clients must keep credentials and confirmation IDs out of transcripts and logs.
 - Keep sample intents and their expected outcomes outside the production catalogue import and model context. Future evaluations should compare outcomes only after the run.
-- The search service validates profiles and filters at runtime using strict Zod objects. Unknown labels and unrecognised fields fail validation. A future agent should clarify ambiguous restrictions.
+- The search service validates profiles and filters at runtime using strict Zod objects. Unknown labels and unrecognised fields fail validation. The planner asks for clarification on ambiguous targets and unsupported restrictions.
 - The decision covers declared labels only. A dish passing this check says nothing about unlisted ingredients, kitchen practices, stock or restaurant availability.
 
 ## Engineering trade-offs
@@ -378,4 +477,4 @@ The future Genie agent will call these same tools through an official MCP client
 | Estimate delivery locally | City-only profiles work offline with repeatable results. Real coordinates take priority. | Restaurant distribution affects the fallback point. A fixed speed cannot model roads or traffic. |
 | Filter each dish before grouping | Every result has at least one dish satisfying all constraints at once. | The application performs sorting and pagination in memory. |
 | Use real local records in tests | Verifies the exact competition IDs and data relationships | Tests require the official v1 files on each machine. |
-| Plan SSE for progress updates | A server can stream status to the browser over HTTP | Client actions still need separate requests. Reconnect handling is future work. |
+| Stream chat over authenticated POST | Progress and actual tool events reach the browser incrementally. | Short tracking streams poll the MCP tool and use additional database reads. |

@@ -46,9 +46,11 @@ const food = z.strictObject({
 const locationSource = z.enum(["city", "user"]);
 export const searchOutput = z.strictObject({
   locationSource, pagination,
+  priceLimit: count.optional(),
+  emptyReason: z.enum(["VENUE", "CLOSED", "CUISINE", "DISH", "ALLERGEN", "DIET", "BUDGET", "ETA", "COMBINATION"]).optional(),
   restaurants: z.array(listing.extend({
     matchingDishes: count,
-    dishes: z.array(food.extend({ totalPrice: count, etaMinutes: count })),
+    dishes: z.array(food.extend({ totalPrice: count, etaMinutes: count, prepMinutes: count.optional() })),
   })),
 });
 export const menuOutput = z.strictObject({
@@ -89,6 +91,7 @@ export const previewOutput = cartOutput.extend({
 const status = z.enum(["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]);
 export const orderOutput = z.strictObject({
   ...amounts, orderId: z.uuid(), restaurant: venue, status, createdAt: timestamp, lastStatusChange: timestamp,
+  simulationDueAt: timestamp.optional().describe("Accelerated simulation deadline. Only timeline events confirm progress."),
   canCancel: z.boolean(), timeline: z.array(z.strictObject({ status, occurredAt: timestamp })),
 });
 export const placeOutput = z.strictObject({

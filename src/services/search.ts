@@ -68,7 +68,10 @@ function sortMatches(groups: RestaurantMatch[], sortBy: SortBy) {
     || a.id.localeCompare(b.id));
 }
 
-export function searchMenu(menu: Menu, input: SearchProfile, constraints: SearchFilters = {}, sortBy?: SortBy) {
+export type EmptyReason = "VENUE" | "CLOSED" | "CUISINE" | "DISH" | "DIET" | "ALLERGEN" | "BUDGET" | "ETA" | "COMBINATION";
+
+export function searchMenu(menu: Menu, input: SearchProfile, constraints: SearchFilters = {}, sortBy?: SortBy,
+  onEmpty?: (reason: EmptyReason) => void) {
   const profile = searchProfileSchema.parse(input);
   const filters = searchFiltersSchema.parse(constraints);
   const destination = resolveDestination(menu.restaurants, profile.city, profile.coordinates);
@@ -85,6 +88,9 @@ export function searchMenu(menu: Menu, input: SearchProfile, constraints: Search
   }
 
   const matches = new Map<string, RestaurantMatch>();
+  let withinBudget = false;
+  let withinTime = false;
+  let candidates = 0;
   for (const dish of menu.dishes) {
     const restaurant = open.get(dish.restaurant_id);
     if (!restaurant || !checkDish(dish, restrictions).allowed) continue;
@@ -95,9 +101,14 @@ export function searchMenu(menu: Menu, input: SearchProfile, constraints: Search
     if (dish.spice_level > (filters.maxSpiceLevel ?? 5)) continue;
 
     const totalPrice = calculatePrice(dish, filters.quantity);
-    if (!fitsBudget(totalPrice, profile.budget, filters)) continue;
+    const affordable = fitsBudget(totalPrice, profile.budget, filters);
+    if (!affordable && !onEmpty) continue;
     const etaMinutes = estimateEtaMinutes(dish, restaurant, destination.point);
-    if (filters.maxEtaMinutes !== undefined && etaMinutes > filters.maxEtaMinutes) continue;
+    const onTime = filters.maxEtaMinutes === undefined || etaMinutes <= filters.maxEtaMinutes;
+    candidates++;
+    withinBudget ||= affordable;
+    withinTime ||= onTime;
+    if (!affordable || !onTime) continue;
 
     // Create a group only after this one dish has passed every check.
     const { id, name, city, cuisine, rating, is_open } = restaurant;
@@ -111,6 +122,31 @@ export function searchMenu(menu: Menu, input: SearchProfile, constraints: Search
   }
 
   const restaurants = [...matches.values()];
+  if (!restaurants.length && onEmpty) {
+    if (candidates === 0) onEmpty(explainEmpty(menu, profile, filters));
+    else if (withinTime && !withinBudget) onEmpty("BUDGET");
+    else if (withinBudget && !withinTime) onEmpty("ETA");
+    else onEmpty("COMBINATION");
+  }
   if (sortBy) sortMatches(restaurants, sortBy);
   return { locationSource: destination.source, restaurants };
+}
+
+// An empty list alone cannot identify a cause. Only report independently verifiable facts.
+function explainEmpty(menu: Menu, profile: SearchProfile, filters: SearchFilters): EmptyReason {
+  const named = menu.restaurants.filter(r => r.city === profile.city &&
+    (!filters.restaurantName || r.name.toLowerCase().includes(filters.restaurantName.toLowerCase())));
+  if (!named.length && filters.restaurantName) return "VENUE";
+  if (named.length && named.every(r => !r.is_open)) return "CLOSED";
+  const venues = named.filter(r => r.is_open && (!filters.cuisine || r.cuisine.toLowerCase() === filters.cuisine.toLowerCase()));
+  if (!venues.length && filters.cuisine) return "CUISINE";
+  const ids = new Set(venues.map(r => r.id));
+  const dishes = menu.dishes.filter(d => ids.has(d.restaurant_id) &&
+    (!filters.dishName || d.name.toLowerCase().includes(filters.dishName.toLowerCase())));
+  if (!dishes.length) return filters.dishName ? "DISH" : "COMBINATION";
+  const restrictions = { diet: profile.diet, allergens: [...profile.allergens, ...filters.excludeAllergens ?? []] };
+  const decisions = dishes.map(d => checkDish(d, restrictions));
+  if (decisions.every(d => !d.allowed && d.reason === "allergen")) return "ALLERGEN";
+  if (decisions.every(d => !d.allowed && d.reason === "diet")) return "DIET";
+  return "COMBINATION";
 }

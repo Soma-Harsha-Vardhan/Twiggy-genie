@@ -1,0 +1,201 @@
+import { randomUUID } from "node:crypto";
+import { tighten } from "../commerce/rules.js";
+import { Checkout } from "./checkout.js";
+import type { Action, Call, Cart, Choice, Emit } from "./contracts.js";
+import { limits, plan, type Filters, type Plan } from "./plan.js";
+import { recommendations, type List, type Preferences } from "./recommend.js";
+
+type Edit = Extract<Plan, { kind: "set" | "remove" | "swap" }>;
+
+export class Conversation {
+  constructor(private readonly profile: Preferences) {}
+  readonly checkout = new Checkout();
+  list: List | undefined;
+  alternative: Filters | undefined;
+  question: { change: Edit; version: number } | undefined;
+  choosingMenu = false;
+  requestedQuantity: number | undefined;
+  lastOrder: string | undefined;
+
+  async turn(input: Action, call: Call, emit: Emit) {
+    const state = this;
+    const reply = (text: string, code = "OK") => emit({ type: "reply", text, code });
+    const ask = (text: string) => reply(text, "CLARIFY");
+    const cart = async () => {
+      const current = await call("view_cart", {});
+      emit({ type: "cart", cart: current });
+      return current;
+    };
+    const mutate = async (args: Record<string, unknown>) => {
+      const updated = await call("add_to_cart", args);
+      emit({ type: "cart", cart: updated });
+      if (this.list?.replace || args.operation === "clear") this.list = undefined;
+      const line = updated.items.find(i => i.dishId === (args.replacementDishId ?? args.dishId));
+      const detail = line ? line.quantity + " × " + line.name : args.operation === "remove" ? "Item removed" : "Cart cleared";
+      reply("Cart updated. " + detail + ". Total ₹" + updated.payable + " · ₹" + updated.remaining +
+        " left. " + (updated.items.length ? "Review when you're ready." : "What would you like to try?"), "UPDATED");
+    };
+    if (input.kind === "sync") {
+      const current = await cart();
+      emit({ type: "review", review: this.checkout.current(current.cartVersion) });
+      if (this.lastOrder) emit({ type: "order", order: await call("track_order", { orderId: this.lastOrder }) });
+      return;
+    }
+    emit({ type: "review", review: null });
+    const question = this.question;
+    const choosingMenu = this.choosingMenu;
+    this.choosingMenu = false;
+    const requested = this.requestedQuantity;
+    this.requestedQuantity = undefined;
+    this.question = undefined;
+    if (input.kind === "approve") {
+      const id = await this.checkout.approve(input, call, emit);
+      if (id) {
+        this.lastOrder = id;
+        this.list = undefined;
+        await cart();
+        emit({ type: "order", order: await call("track_order", { orderId: id }) });
+      }
+      return;
+    }
+    this.checkout.discard();
+    const intent = input.kind === "message" ? plan(input.text) : input;
+    const alternative = this.alternative;
+    this.alternative = undefined;
+    switch (intent.kind) {
+      case "decline": this.list = undefined; return reply("Theek hai. Nothing placed. Your cart is unchanged.", "DECLINED");
+      case "ask": this.list = undefined; return ask(intent.question);
+      case "review": return this.checkout.preview(call, emit);
+      case "view": await cart(); return reply("Your cart is up to date.");
+      case "clear": return mutate({ operation: "clear" });
+      case "track":
+      case "cancel": {
+        const orderId = "orderId" in intent ? intent.orderId : this.lastOrder;
+        if (!orderId) return ask("Which order would you like to check?");
+        const order = await call(intent.kind === "track" ? "track_order" : "cancel_order", { orderId });
+        emit({ type: "order", order });
+        return;
+      }
+      case "alternatives":
+        if (!alternative) return ask("Which dish or cuisine should I look for?");
+        this.list = await recommendations(alternative, this.profile, call, emit);
+        return;
+      case "search": {
+        const filters = refine(this.list, intent.filters, input.kind === "message" ? input.text : "");
+        if (requested && filters.quantity === 1) filters.quantity = requested;
+        this.list = undefined;
+        // Only broaden the named target after the user explicitly requests other options.
+        this.list = await recommendations(filters, this.profile, call, event => {
+          const { dishName, cuisine, restaurantName, ...rest } = filters;
+          if (event.type === "reply" && event.code === "NO_MATCH" && (dishName || cuisine || restaurantName)) {
+            this.alternative = { ...rest, page: 1 };
+            return emit({ ...event, alternatives: true });
+          }
+          emit(event);
+        });
+        return;
+      }
+      case "more": {
+        const list = this.list;
+        if (!list?.next || ("revision" in intent && list.revision !== intent.revision) ||
+          (!list.next.remaining.length && list.filters.page >= list.next.pages)) return ask("Which new dish should I find?");
+        this.list = await recommendations(list.filters, this.profile, call, emit, list);
+        return;
+      }
+      case "menu":
+      case "select": {
+        const index = "index" in intent ? intent.index : undefined;
+        if (question && input.kind === "message" && index) {
+          const current = await cart();
+          if (question.version !== current.cartVersion) return ask("Your cart changed. Which item should I edit now?");
+          return edit({ ...question.change, index }, current);
+        }
+        const list = this.list;
+        if (!list || ("revision" in intent && intent.revision !== list.revision)) {
+          return ask("Which dish should I search for first?");
+        }
+        const item = list.items[(index ?? (list.items.length === 1 ? 1 : 0)) - 1];
+        const showMenu = intent.kind === "menu" || (choosingMenu && input.kind === "message");
+        if (!item) {
+          this.choosingMenu = showMenu;
+          return ask("Which option number should I use?");
+        }
+        if (showMenu) {
+          emit({ type: "menu", menu: await call("get_menu", { restaurantId: item.restaurantId, limit: 25 }) });
+          return;
+        }
+        if (list.replace) {
+          const current = await cart();
+          if (current.cartVersion !== list.replace.version || current.restaurant?.id !== item.restaurantId) {
+            this.list = undefined;
+            return reply("Your cart changed. Please request a fresh swap.", "CART_CHANGED");
+          }
+          return mutate({ operation: "replace", dishId: list.replace.dishId, replacementDishId: item.id });
+        }
+        return mutate({ dishId: item.id, quantity: item.quantity, constraints: limits(list.filters) });
+      }
+      case "remove":
+      case "set":
+      case "swap": return edit(intent, await cart());
+    }
+
+    async function edit(change: Edit | Extract<Action, { kind: "set" | "remove" | "swap" }>, current: Cart) {
+      const lines = current.items;
+      if (!lines.length) {
+        state.list = undefined;
+        if (change.kind === "set") state.requestedQuantity = change.quantity;
+        return ask("Your cart is empty. Which dish should I find?");
+      }
+      const line = "dishId" in change ? lines.find(l => l.dishId === change.dishId)
+        : lines[(change.index ?? (lines.length === 1 ? 1 : 0)) - 1];
+      if (!line) {
+        if (!("dishId" in change)) state.question = { change, version: current.cartVersion };
+        return ask("Which cart item number do you mean?");
+      }
+      if (change.kind === "remove") return mutate({ operation: "remove", dishId: line.dishId });
+      if (change.kind === "set") return mutate({ operation: "set", dishId: line.dishId, quantity: change.quantity });
+
+      state.list = undefined;
+      const venue = current.restaurant!;
+      const menu = await call("get_menu", { restaurantId: venue.id, limit: 25 });
+      const original = menu.dishes.find(d => d.id === line.dishId);
+      if (!original || !menu.restaurant.is_open) return reply("No swap is available right now.", "NO_MATCH");
+      const active = current.constraints;
+      const filters: Filters = {
+        restaurantName: venue.name, quantity: line.quantity, page: 1, limit: 5, dishLimit: 25,
+        sortBy: "lowestPrice", diet: active.diet, excludeAllergens: active.allergens,
+        maxPrice: Math.max(0, current.budget - current.payable + line.lineTotal),
+        minSpiceLevel: active.minSpiceLevel, maxSpiceLevel: active.maxSpiceLevel, maxEtaMinutes: active.maxEtaMinutes,
+      };
+      const items = (await search(filters, call, venue.id)).filter(d =>
+        change.mode === "cheaper" ? d.price < original.price : d.spice_level < original.spice_level).slice(0, 4);
+      if (!items.length) return reply("No suitable swap at this restaurant. Your cart hasn't changed.", "NO_MATCH");
+      state.list = { items, filters, revision: randomUUID(), replace: { dishId: line.dishId, version: current.cartVersion } };
+      emit({ type: "choices", revision: state.list.revision, items, swap: true, info: {
+        restaurants: 1, sort: "lowestPrice", priceLimit: filters.maxPrice!, more: false,
+        minSpice: filters.minSpiceLevel, maxSpice: filters.maxSpiceLevel, maxEta: filters.maxEtaMinutes,
+      } });
+      reply("Choose a replacement for " + line.name + ". Your cart hasn't changed yet.", "SWAPS");
+    }
+  }
+}
+
+// A filter-only follow-up narrows the visible search. Named dishes start a new search.
+function refine(list: List | undefined, next: Filters, text: string): Filters {
+  if (!list || list.replace || next.dishName || next.cuisine || next.restaurantName) return next;
+  const previous = list.filters;
+  const { allergens, ...active } = tighten(limits(previous), limits(next));
+  return {
+    ...previous, ...active, page: 1, excludeAllergens: allergens,
+    sortBy: next.sortBy === "fastestDelivery" && !/fastest/i.test(text) ? previous.sortBy : next.sortBy,
+    quantity: next.quantity === 1 ? previous.quantity : next.quantity,
+  };
+}
+
+async function search(filters: Filters, call: Call, venueId?: string): Promise<Choice[]> {
+  const found = await call("search_restaurants", filters);
+  return found.restaurants.filter(r => !venueId || r.id === venueId).flatMap(r =>
+    r.dishes.slice(0, venueId ? 25 : 2).map(dish => ({
+      ...dish, restaurant: r.name, restaurantId: r.id, quantity: filters.quantity,
+    })));
+}

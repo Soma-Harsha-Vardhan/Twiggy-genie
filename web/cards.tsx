@@ -1,0 +1,43 @@
+import type { Action, Cart, Review } from "../src/chat/contracts.js";
+
+export type Send = (a: Action) => void;
+export function Basket({ cart, send }: { cart: Cart | undefined; send: Send }) {
+  if (!cart) return <p>Waiting for your cart…</p>;
+  if (!cart.items.length) return <div className="empty">
+    <svg width="82" height="70" viewBox="0 0 88 74" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
+      <path d="M15 25L9 65Q45 74 79 65L73 25Z" fill="#ffebd1" strokeLinejoin="round"/>
+      <path d="M29 32V20C29-2 59-2 59 20V32M35 46Q44 56 53 46" strokeLinecap="round"/>
+    </svg>
+    <h3>Ready when you are</h3><p>Add a dish from chat to start your order.</p></div>;
+  return <>
+    <h3>{cart.restaurant?.name}</h3>
+    {cart.items.map(({ dishId, quantity, name, lineTotal }, i) =>
+      <article key={dishId} className="line">
+        <div className="row"><b>{i + 1}. {name}</b><strong>₹{lineTotal}</strong></div>
+        <div className="row"><div className="step">
+          <button aria-label={"Decrease " + name} disabled={quantity === 1} onClick={() => send({ kind: "set", dishId, quantity: quantity - 1 })}>−</button>
+          {quantity}
+          <button aria-label={"Increase " + name} disabled={quantity >= 20} onClick={() => send({ kind: "set", dishId, quantity: quantity + 1 })}>+</button></div>
+          <button onClick={() => send({ kind: "remove", dishId })}>Remove</button></div>
+        <div className="row">{(["cheaper", "milder"] as const).map(mode =>
+          <button key={mode} onClick={() => send({ kind: "swap", mode, dishId })}>Find {mode}</button>)}</div>
+      </article>)}
+    <button onClick={() => send({ kind: "clear" })}>Clear cart</button>
+    <div className="row">Delivery estimate <b>{cart.delivery.etaMinutes} min</b></div>
+    {!cart.safety.allowed && <p role="alert">{cart.safety.message}</p>}
+  </>;
+}
+
+export function Quote({ view, send }: { view: Review; send: Send }) {
+  const { cart, stage, revision, expiresAt } = view;
+  return <article className="quote">
+    <small>{stage === 2 ? "Second approval required" : view.requiresSecondConfirmation ? "Review · 1 of 2 approvals" : "Review simulated order"}</small>
+    <h3>{cart.restaurant?.name}</h3>
+    {cart.items.map(l => <div key={l.dishId} className="row">{l.quantity} × {l.name}<b>₹{l.lineTotal}</b></div>)}
+    <div className="row total"><b>Payable ₹{cart.payable}</b>{cart.delivery.etaMinutes} min</div>
+    <p>Expires at {new Date(expiresAt).toLocaleTimeString()}. No real payment.</p>
+    <div className="row"><button onClick={() => send({ kind: "decline" })}>Decline</button>
+      <button className="primary" onClick={() => send({ kind: "approve", revision, stage, amount: cart.payable })}>
+        {stage === 2 ? "Confirm again" : "Confirm"} ₹{cart.payable}</button></div>
+  </article>;
+}

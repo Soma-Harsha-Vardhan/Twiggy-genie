@@ -1,0 +1,365 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { createApp } from "../../src/app.js";
+import { AuthService } from "../../src/auth/service.js";
+import { CommerceService } from "../../src/commerce/service.js";
+import { databaseUrl } from "../../src/config.js";
+import { createDatabase } from "../../src/db/client.js";
+import { createPostgresRepository } from "../../src/db/repository.js";
+import { previewOutput } from "../../src/mcp/schemas.js";
+import type { Action, Event, Review } from "../../src/chat/contracts.js";
+import { deliveryClock, latestOrder, stageRows } from "../../web/timeline.js";
+
+const target = databaseUrl("DATABASE_URL");
+const local = ["127.0.0.1", "localhost", "[::1]"].includes(target.hostname) && target.pathname.endsWith("_test");
+const db = createDatabase();
+let now = Date.now();
+const logs: string[] = [];
+const auth = new AuthService(db, { secureCookies: false, ttlHours: { session: 24, evaluation: 48, mcp: 720 } });
+const app = createApp(createPostgresRepository(db), {
+  auth, commerce: new CommerceService(db, { ttlSeconds: 300, timings: [15,45,90,150] }, () => new Date(now)),
+  log: line => logs.push(line),
+});
+let server: ReturnType<typeof app.listen>;
+let base: string;
+const csrf = { "X-Genie-CSRF": "1" };
+const profile = { diet: "veg", city: "Bengaluru", allergens: ["peanut"], budget: 300 };
+const spicy = "something spicy under ₹300 in 30 minutes, no peanuts";
+const credentials: Record<string, string>[] = [];
+before(async () => {
+  if (!local) return;
+  server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  base = "http://127.0.0.1:" + address.port;
+});
+after(async () => {
+  for (const headers of credentials) await post("auth/logout", {}, headers);
+  server?.close();
+  await db.$disconnect();
+});
+function scenario(title: string, run: () => Promise<void>) {
+  test(title, { skip: !local && "Requires isolated local _test" }, async () => {
+    now = Date.now();
+    try { await run(); }
+    catch (e) {
+      const stack = e instanceof Error ? e.stack ?? "" : "";
+      const lines = [...stack.matchAll(/chat\.test\.ts:(\d+)/g)].map(m => m[1]);
+      throw new Error("Chat test failure at lines " + lines.join(",") + ". Request details withheld.");
+    }
+  });
+}
+function post(path: string, data: object, headers = {}) {
+  return fetch(base + "/api/" + path, {
+    method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(data),
+  });
+}
+function chat(headers: Record<string, string>, conversation = randomUUID()) {
+  async function turn(input: Action | string) {
+    const action = typeof input === "string" ? { kind: "message", text: input } : input;
+    const res = await post("chat", { conversation, action }, headers);
+    if (res.status === 409) return { busy: true } as const;
+    assert.equal(res.status, 200);
+    assert.ok(res.headers.get("content-type")?.startsWith("text/event-stream"));
+    const raw = await res.text();
+    assert.doesNotMatch(raw, /confirmationId|password|Bearer |address|stack trace|postgresql:|genie_session/i);
+    const events: Event[] = raw.trim().split("\n\n").map(line => JSON.parse(line.slice(6)));
+    assert.equal(events.at(-1)?.type, "done");
+    const review = events.filter(e => e.type === "review").at(-1)?.review;
+    const choices = events.find(e => e.type === "choices");
+    return {
+      busy: false, events, review, choices, code: events.filter(e => e.type === "reply").at(-1)?.code,
+      order: events.filter(e => e.type === "order").at(-1)?.order,
+      cart: events.filter(e => e.type === "cart").at(-1)?.cart,
+    } as const;
+  }
+  async function send(input: Action | string) {
+    const result = await turn(input);
+    assert.ok(!result.busy);
+    return result;
+  }
+  async function select(text: string) {
+    const { choices } = await send(text);
+    assert.ok(choices?.items.length);
+    return send({ kind: "select", index: 1, revision: choices.revision });
+  }
+  return { headers, conversation, send, turn, select };
+}
+async function user(overrides = {}) {
+  const result = await post("eval/token", { ...profile, ...overrides });
+  const headers = { Authorization: "Bearer " + (await result.json()).token };
+  credentials.push(headers);
+  return chat(headers);
+}
+function approve(r: Review): Action {
+  return { kind: "approve", revision: r.revision, stage: r.stage, amount: r.cart.payable };
+}
+scenario("official search, tool stream, blocked edit, old approval and yes", async () => {
+  const a = await user();
+  const result = await a.send(spicy);
+  assert.equal(result.choices?.items[0]?.id, "D2114");
+  assert.equal(result.choices?.items[0]?.etaMinutes, 19);
+  assert.ok(result.events.some(e => e.type === "tool" && e.phase === "finish" && e.duration >= 0 && e.outcome === "OK"));
+  const revision = result.choices!.revision;
+  assert.ok((await a.send({ kind: "menu", index: 1, revision })).events.some(e => e.type === "menu"));
+  const line = await a.send({ kind: "select", revision, index: 1 });
+  assert.equal(line.cart?.payable, 272);
+  const quote = (await a.send("review")).review!;
+  assert.equal((await a.send("make it two")).code, "BUDGET_EXCEEDED");
+  assert.equal((await a.send("yes")).code, "CLARIFY");
+  assert.equal((await a.send(approve(quote))).code, "STALE_APPROVAL");
+  assert.equal((await a.send({ kind: "sync" })).cart?.payable, 272);
+});
+
+scenario("clarify, one line, Hinglish set, ambiguous target, removal and explicit clear", async () => {
+  const a = await user({ budget: 5000, allergens: [] });
+  assert.equal((await a.send("make it two")).code, "CLARIFY");
+  assert.equal((await a.send("something nice")).code, "CLARIFY");
+  const options = (await a.send("dosa")).choices!;
+  assert.equal((await a.send("menu")).code, "CLARIFY");
+  assert.ok((await a.send("1")).events.some(e => e.type === "menu"), "Menu clarification must only browse");
+  assert.equal((await a.send("cart")).cart?.items.length, 0);
+  await a.send("first");
+  assert.equal((await a.send("do kar do")).cart?.items[0]?.quantity, 2);
+  const next = (await a.send("dosa")).choices!;
+  assert.equal(options.items[0]?.restaurantId, next.items[1]?.restaurantId);
+  assert.equal((await a.send("second")).cart?.items.length, 2);
+  assert.equal((await a.send("make it two")).code, "CLARIFY");
+  assert.equal((await a.send("2")).cart?.items[1]?.quantity, 2);
+  assert.equal((await a.send("remove item 1")).cart?.items.length, 1);
+  assert.equal((await a.send("clear cart")).cart?.items.length, 0);
+});
+
+scenario("mixed turns, declines, different conversations and other accounts cannot redeem", async () => {
+  const a = await user();
+  const b = await user();
+  await a.select(spicy);
+  const r = (await a.send("review")).review!;
+  assert.equal((await b.send(approve(r))).code, "STALE_APPROVAL");
+  assert.equal((await chat(a.headers).send(approve(r))).code, "STALE_APPROVAL");
+  assert.equal((await a.send("yes but make it two")).code, "CLARIFY");
+  assert.equal((await a.send(approve(r))).code, "STALE_APPROVAL");
+  const fresh = (await a.send("review")).review!;
+  assert.equal((await a.send("nahi")).code, "DECLINED");
+  assert.equal((await a.send(approve(fresh))).code, "STALE_APPROVAL");
+  assert.equal((await b.send("cart")).cart?.items.length, 0);
+});
+
+scenario("expired, concurrent, duplicate approval, tracking, early and late cancellation", async () => {
+  const a = await user();
+  await a.select(spicy);
+  const old = (await a.send("review")).review!;
+  now += 301000;
+  assert.equal((await a.send(approve(old))).code, "CONFIRMATION_EXPIRED");
+  const fresh = approve((await a.send("review")).review!);
+  const both = await Promise.all([a.turn(fresh), a.turn(fresh)]);
+  assert.equal(both.filter(r => !r.busy && r.code === "PLACED").length, 1);
+  assert.equal((await a.send(fresh)).code, "STALE_APPROVAL");
+  assert.equal((await a.send("track")).order?.status, "PLACED");
+  assert.equal((await a.send("cancel order")).order?.status, "CANCELLED");
+  await a.select(spicy);
+  await a.send(approve((await a.send("review")).review!));
+  now += 46000;
+  assert.equal((await a.send("cancel order")).code, "CANCELLATION_NOT_ALLOWED");
+  assert.equal((await a.send("track")).order?.status, "PREPARING");
+});
+
+scenario("above ₹2000 uses a fresh amount-bound second approval", async () => {
+  const a = await user({ budget: 5000 });
+  const added = await a.select("spicy in 30 minutes");
+  const quantity = Math.floor(2000 / added.cart!.payable) + 1;
+  const changed = await a.send("make it " + quantity);
+  assert.equal(changed.code, "UPDATED");
+  const first = (await a.send("review")).review!;
+  assert.ok(first.cart.payable > 2000, "Expected high-value cart");
+  const pending = await a.send(approve(first));
+  assert.ok(!pending.order && pending.review?.stage === 2 && pending.review.revision !== first.revision);
+  assert.equal(pending.code, "SECOND_CONFIRMATION_REQUIRED");
+  const placed = await a.send(approve(pending.review));
+  assert.equal(placed.order?.payable, first.cart.payable);
+  assert.equal(placed.cart?.items.length, 0);
+});
+
+scenario("browser cookie and separate SDK token share cart, CSRF and stale quotes are enforced", async () => {
+  const login = { email: randomUUID() + "@example.com", password: randomUUID() };
+  assert.equal((await post("auth/register", { ...login, name: "Test", profile: { ...profile, budget: 5000 } })).status, 201);
+  const Cookie = (await post("auth/login", login)).headers.get("set-cookie")!.split(";")[0]!;
+  const browser = { Cookie, ...csrf };
+  const a = chat(browser);
+  const request = { conversation: a.conversation, action: { kind: "sync" } };
+  assert.equal((await post("chat", request, { Cookie })).status, 403);
+  assert.equal((await post("chat", request, { ...browser, Origin: "https://other.example" })).status, 403);
+  assert.equal((await post("chat", { ...request, userId: randomUUID() }, browser)).status, 400);
+  const token = (await (await post("auth/mcp-tokens", {}, browser)).json()).data.token;
+  const bearer = { Authorization: "Bearer " + token };
+  credentials.push(bearer);
+  const client = new Client({ name: "separate", version: "1" });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL(base + "/mcp"), { requestInit: { headers: bearer } }));
+    const call = (name: string, args = {}) => client.callTool({ name, arguments: args });
+    await call("add_to_cart", { dishId: "D0001" });
+    const preview = previewOutput.parse((await call("preview_order")).structuredContent);
+    assert.equal((await a.send({ kind: "sync" })).cart?.items[0]?.dishId, "D0001");
+    await a.send("make it two");
+    const stale = await call("place_order", { confirmationId: preview.confirmationId });
+    assert.ok(stale.isError && JSON.stringify(stale.content).includes("CART_CHANGED"));
+    const before = (await a.send("cart")).cart;
+    assert.equal((await a.send("chicken biryani")).code, "NO_MATCH");
+    assert.deepEqual((await a.send("cart")).cart, before);
+    assert.ok(!logs.join("").includes(token) && !logs.join("").includes(String(preview.confirmationId)));
+    await post("auth/logout", {}, browser);
+    assert.equal((await post("chat", request, browser)).status, 401);
+  } finally { await client.close(); }
+});
+
+scenario("cheaper swap remains a proposal until selected and keeps venue and quantity", async () => {
+  const a = await user({ budget: 5000, allergens: [] });
+  const options = (await a.send("dosa")).choices!;
+  const index = options.items.reduce((best, d, i) => d.price > options.items[best]!.price ? i : best, 0);
+  const original = (await a.send({ kind: "select", revision: options.revision, index: index + 1 })).cart!;
+  const suggestions = (await a.send("something cheaper")).choices!;
+  assert.ok(suggestions.swap);
+  assert.deepEqual((await a.send("cart")).cart, original);
+  const updated = (await a.send("first")).cart!;
+  assert.equal(updated.restaurant!.id, original.restaurant!.id);
+  assert.ok(updated.payable < original.payable);
+});
+
+scenario("search refinement carries exclusions and quantity through add, focus and a rejected edit", async () => {
+  const a = await user({ budget: 5000, allergens: [] });
+  await a.send("dosa for two, no dairy");
+  const options = (await a.send("under ₹1000")).choices!;
+  assert.ok(options.items.every(d => d.quantity === 2 && !d.allergens.includes("dairy")), "Refinement keeps filters");
+  const selected = (await a.send("first")).cart!;
+  assert.deepEqual(selected.constraints.allergens, ["dairy"]);
+  const r = (await a.send("review")).review!;
+  const otherTab = chat(a.headers);
+  assert.equal((await otherTab.send({ kind: "sync" })).cart?.cartVersion, selected.cartVersion);
+  await otherTab.send("make it one");
+  assert.equal((await a.send({ kind: "sync" })).review, null);
+  assert.equal((await a.send(approve(r))).code, "STALE_APPROVAL");
+});
+
+scenario("forged amount and malformed approval invalidate the displayed revision", async () => {
+  const a = await user();
+  await a.select(spicy);
+  const r = (await a.send("review")).review!;
+  assert.equal((await a.send({ kind: "approve", stage: 1, revision: r.revision, amount: 1 })).code, "STALE_APPROVAL");
+  const again = (await a.send("review")).review!;
+  const forged = { conversation: a.conversation, action: { ...approve(again), force: true } };
+  assert.equal((await post("chat", forged, a.headers)).status, 400);
+  assert.equal((await a.send(approve(again))).code, "STALE_APPROVAL");
+});
+
+scenario("status stream is scoped, tracks persisted milestones and ends at delivery", async () => {
+  const a = await user();
+  await a.select(spicy);
+  const placed = await a.send(approve((await a.send("review")).review!));
+  const action = { kind: "watch", orderId: placed.order!.orderId } as const;
+  assert.equal((await (await user()).send(action)).code, "ORDER_NOT_FOUND");
+  now += 151000;
+  const delivered = (await a.send(action)).order!;
+  assert.equal(delivered.status, "DELIVERED");
+  assert.equal(delivered.timeline.length, 5);
+});
+
+scenario("original browser prompt, both controls and refinement produce equivalent verified cards", async () => {
+  const a = await user();
+  const original = "Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.";
+  const first = await a.send(original);
+  const options = first.choices!;
+  assert.equal(options.info?.priceLimit, 299);
+  assert.equal(options.info?.restaurants, 4);
+  assert.equal(options.info?.maxEta, 30);
+  assert.equal(options.items.every(d => d.dietaryEligible && !d.allergens.includes("peanut")
+    && d.spice_level >= 4 && d.totalPrice < 300 && d.prepMinutes! <= d.etaMinutes && d.etaMinutes <= 30), true);
+  const pick = options.items[0]!;
+  const explanation = first.events.find(e => e.type === "reply")!.text;
+  for (const fact of [pick.name, pick.restaurant, "₹" + pick.price, pick.etaMinutes + " min", pick.rating + "/5"])
+    assert.equal(explanation.includes(fact), true);
+  const trace = first.events.find(e => e.type === "tool")!;
+  assert.match(trace.inputs, /priceBelow=300/);
+  assert.match(trace.inputs, /maxEtaMinutes=30/);
+  for (const text of [spicy, original.replace("I'm", "I am").replace("₹", "")]) {
+    assert.deepEqual((await a.send(text)).choices?.items, options.items);
+    assert.deepEqual((await chat(a.headers).send(text)).choices?.items, options.items);
+  }
+});
+
+scenario("clear conflict diagnostics and exact whole-cart overage preserve the original cart and invalidate approval", async () => {
+  const a = await user();
+  const original = (await a.select(spicy)).cart!;
+  assert.equal(original.remaining, 27);
+  const review = (await a.send("review")).review!;
+  const failed = await a.send("Do kar do");
+  assert.equal(failed.code, "BUDGET_EXCEEDED");
+  const text = failed.events.find(e => e.type === "reply")!.text;
+  for (const fact of ["quantity: 2", "₹544", "₹245", "₹299", "unchanged"]) assert.equal(text.includes(fact), true);
+  assert.equal((await a.send(approve(review))).code, "STALE_APPROVAL");
+  for (const [request, reason] of [
+    ["I want lemon rice with peanuts", "ALLERGEN"], ["Chicken biryani", "DIET"],
+    ["dosa within 1 minute", "ETA"], ["dosa under ₹2", "BUDGET"],
+    ["dosa under ₹2 in 1 minute", "COMBINATION"], ["unlisted dish", "DISH"],
+  ] as const) {
+    const result = await a.send(request);
+    assert.equal(result.events.find(e => e.type === "reply")?.reason, reason);
+    assert.equal(result.choices, undefined);
+  }
+  assert.deepEqual((await a.send("Cart dikhao")).cart, original);
+});
+
+scenario("recovery is opt-in and preserves portions, price, delivery and extra exclusions", async () => {
+  const a = await user({ budget: 1000 });
+  const missing = await a.send("two missing dishes under 700 in 35 minutes without dairy");
+  assert.equal(missing.code, "NO_MATCH");
+  assert.equal(missing.events.find(e => e.type === "reply")?.alternatives, true);
+  const result = (await a.send("show alternatives")).choices!;
+  assert.equal(result.info?.priceLimit, 699);
+  assert.equal(result.info?.maxEta, 35);
+  assert.equal(result.items.every(d => d.quantity === 2 && d.totalPrice < 700 && d.etaMinutes <= 35
+    && !d.allergens.includes("peanut") && !d.allergens.includes("dairy")), true);
+  assert.equal((await a.send("cart")).cart?.items.length, 0);
+});
+
+scenario("pagination rejects stale selections and binds pehla wala to the current page", async () => {
+  const a = await user({ budget: 5000, allergens: [] });
+  const page = (await a.send("vegetarian")).choices!;
+  assert.equal(page.info?.more, true);
+  const next = (await a.send({ kind: "more", revision: page.revision })).choices!;
+  assert.notEqual(next.revision, page.revision);
+  assert.equal(next.items.some(d => page.items.some(before => before.id === d.id)), false);
+  assert.equal((await a.send({ kind: "select", index: 1, revision: page.revision })).code, "CLARIFY");
+  assert.equal((await a.send("pehla wala")).cart?.items[0]?.dishId, next.items[0]?.id);
+});
+
+scenario("event timestamps drive all five milestones, cancellation and out-of-order SSE snapshots", async () => {
+  const a = await user();
+  await a.select(spicy);
+  const approval = approve((await a.send("review")).review!);
+  const placed = (await a.send(approval)).order!;
+  assert.equal(deliveryClock(placed, now), 150);
+  assert.equal(deliveryClock(placed, now + 151000), 0);
+  assert.equal(stageRows(placed).filter(row => row.at).length, 1);
+  assert.equal((await a.send(approval)).code, "STALE_APPROVAL");
+  for (const [index, status] of ["ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"].entries()) {
+    now = Date.parse(placed.createdAt) + [15,45,90,150][index]! * 1000;
+    const current = (await a.send("track")).order!;
+    const rows = stageRows(current);
+    assert.equal(current.status, status);
+    assert.equal(current.canCancel, index === 0);
+    assert.equal(rows[index + 1]?.at, new Date(now).toISOString());
+    assert.equal(rows.filter(r => r.complete).length, index === 3 ? 5 : index + 1);
+    assert.equal(latestOrder(current, placed), current);
+    assert.equal(current.delivery.etaMinutes, placed.delivery.etaMinutes);
+  }
+  await a.select(spicy);
+  await a.send(approve((await a.send("review")).review!));
+  const cancelled = (await a.send("cancel order")).order!;
+  assert.deepEqual(stageRows(cancelled).map(r => r.id), ["PLACED", "CANCELLED"]);
+  assert.equal(deliveryClock(cancelled, now), null);
+});

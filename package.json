@@ -18,10 +18,13 @@
     "test:db": "tsx --test tests/database/*.test.ts",
     "test:mcp": "tsx --test tests/database/mcp.test.ts",
     "mcp:demo": "tsx scripts/mcp-demo.ts",
-    "predev": "npm run db:generate",
+    "web:build": "vite build web --outDir ../dist/web --emptyOutDir",
+    "web:watch": "npm run web:build -- --watch",
+    "eval:chat": "tsx scripts/eval-chat.ts",
+    "predev": "npm run db:generate && npm run web:build",
     "dev": "tsx watch src/server.ts",
     "prebuild": "npm run db:generate",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && npm run web:build",
     "start": "node dist/server.js",
     "pretypecheck": "npm run db:generate",
     "typecheck": "tsc",
@@ -40,6 +43,8 @@
     "express": "^5.3.0",
     "helmet": "^8.3.1",
     "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "zod": "^4.1.0"
   },
   "devDependencies": {
@@ -47,10 +52,13 @@
     "@types/express": "^5.0.6",
     "@types/node": "^22.15.0",
     "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "@types/supertest": "^7.2.1",
     "prisma": "7.10.1",
     "supertest": "^7.3.2",
     "tsx": "^4.20.0",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "vite": "7.3.8"
   }
 }

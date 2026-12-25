@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "jsx": "react-jsx",
     "module": "NodeNext",
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -10,5 +11,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts", "scripts/*.ts", "prisma.config.ts", "prisma/*.ts"]
+  "include": ["src/**/*.ts", "web/*.tsx", "tests/**/*.ts", "scripts/*.ts", "prisma.config.ts", "prisma/*.ts"]
 }

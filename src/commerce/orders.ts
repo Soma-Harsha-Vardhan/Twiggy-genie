@@ -32,6 +32,8 @@ export function presentOrder(order: Purchase) {
   const last = order.events.at(-1)!;
   return {
     id: order.id, createdAt: order.createdAt, status: last.status, lastStatusChange: last.occurredAt,
+    // The original ETA and the accelerated simulator use different clocks.
+    simulationDueAt: new Date(+order.createdAt + order.timings[3]! * 1000).toISOString(),
     restaurant: { id: order.restaurantId, name: order.restaurantName, city: order.city },
     delivery: { city: order.city, locationSource: order.locationSource, etaMinutes: order.etaMinutes },
     items: order.items, subtotal: order.payable, payable: order.payable,

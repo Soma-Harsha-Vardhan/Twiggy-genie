@@ -1,0 +1,139 @@
+import { normalize, numbers } from "./normalize.js";
+import { z } from "zod";
+import { searchInput } from "../mcp/schemas.js";
+import type { Constraints } from "../commerce/rules.js";
+
+// Approval is deliberately absent from the planner's vocabulary.
+const target = z.int().min(1).max(25).optional();
+export const planSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("search"), filters: searchInput }),
+  z.strictObject({ kind: z.literal("ask"), question: z.string().max(160) }),
+  z.strictObject({ kind: z.literal("select"), index: target }),
+  z.strictObject({ kind: z.literal("set"), index: target, quantity: z.int().min(1).max(20) }),
+  z.strictObject({ kind: z.literal("remove"), index: target }),
+  z.strictObject({ kind: z.literal("swap"), index: target, mode: z.enum(["cheaper", "milder"]) }),
+  z.strictObject({ kind: z.enum(["decline", "clear", "view", "review", "track", "cancel", "menu", "more", "alternatives"]) }),
+]);
+export type Plan = z.infer<typeof planSchema>;
+export type Filters = z.output<typeof searchInput>;
+export type Planner = (text: string) => unknown;
+
+const cuisines = ["south indian", "north indian", "chinese", "street food", "healthy", "seafood", "desserts"];
+const ask = (question: string) => ({ kind: "ask" as const, question });
+const clarify = () => ask("Which dish or cuisine would you like?");
+
+function rules(raw: string): unknown {
+  let text = normalize(raw);
+  if (/^(?:show (?:me )?alternatives|other options|kuch aur dikhao)$/.test(text)) return { kind: "alternatives" };
+  if (/^(?:show more|more|next|next page|aur dikhao)$/.test(text)) return { kind: "more" };
+  if (/^(?:order mat karo|nahi[,\s]+rehne do|do not (?:order|place(?: the)? order)|cancel checkout)$/.test(text)) return { kind: "decline" };
+  if (/^(?:thoda kam spicy|thoda kam teekha|isse sasta dikhao)$/.test(text)) {
+    return { kind: "swap", mode: text.includes("sasta") ? "cheaper" : "milder" };
+  }
+  if (/^(no|no thanks|decline|stop|nahi+n?|nahin|mat karo|rehne do|cancel preview|no thanks please)$/.test(text)) return { kind: "decline" };
+  if (/^(yes|confirm|approve|haan|ha|ok|okay|place order|don't|do not|nahi|mat)\b/.test(text)) {
+    return ask("Nothing placed. Would you like to review your cart? Use the exact amount button to approve.");
+  }
+  if (/^(review|preview|checkout|check out|review order|preview order|review cart|order dikhao)$/.test(text)) return { kind: "review" };
+  if (/^(view cart|cart|show cart|cart dikhao)$/.test(text)) return { kind: "view" };
+  if (/^(clear cart|empty cart|cart khali karo)$/.test(text)) return { kind: "clear" };
+  if (/^(show )?(the )?menu$/.test(text)) return { kind: "menu" };
+  if (/^(track( my)?( order)?|order status|status|order kahan hai)$/.test(text)) return { kind: "track" };
+  if (/^cancel (my )?order$/.test(text)) return { kind: "cancel" };
+  const filters: z.input<typeof searchInput> = {};
+  const venue = text.match(/\bfrom\s+([^,]+?)(?=,|$|\s+(?:under|below|without|no|in|within|for|up to)\b)/);
+  if (venue) {
+    filters.restaurantName = venue[1]!.trim();
+    text = text.replace(venue[0], "").replace(/whatever they recommend/g, "");
+  }
+  text = numbers(text);
+  const set = text.match(/^(?:make it|make that|set quantity|set it|quantity|isko|(?:make|set) item (\d+))(?: to)? (\d+)(?: karo)?$/)
+    ?? text.match(/^(?:(?:item )?(\d+) ko )?(\d+) karo$/);
+  if (set) return { kind: "set", index: set[1] ? Number(set[1]) : undefined, quantity: Number(set[2]) };
+  const selection = text.match(/^(?:(?:add|select|choose|take|option) )?(?:the )?(\d+)(?: wala| add karo)?$/);
+  if (selection || /^(add it|add that|add to cart|yeh add karo)$/.test(text)) {
+    return { kind: "select", index: selection ? Number(selection[1]) : undefined };
+  }
+  const remove = text.match(/^remove(?: item)?(?: (\d+)| it)?$/);
+  if (remove) return { kind: "remove", index: Number(remove[1]) || undefined };
+  const swap = text.match(/^(?:swap|replace|find|something|make it)?\s*(?:item (\d+) )?(?:with |for )?(?:something )?(cheaper|milder|less spicy|sasta|kam teekha)(?: option)?$/);
+  if (swap) return { kind: "swap", mode: /cheaper|sasta/.test(swap[2]!) ? "cheaper" : "milder", index: Number(swap[1]) || undefined };
+
+  text = text.replace(/\b(?:within |in |under |at most |less than )?(\d+) (?:minutes?|mins?)\b(?: mein| ke andar)?/g, (_, n) => {
+    filters.maxEtaMinutes = Math.min(filters.maxEtaMinutes ?? Infinity, Number(n));
+    return " ";
+  });
+  text = text.replace(/(?:under|below|less than|se kam)\s*(?:rs\.?|₹)?\s*(\d+)|(?:₹|rs\.?)?\s*(\d+)\s*(?:rupees? )?se kam/g, (_, a, b) => {
+    filters.priceBelow = Math.min(filters.priceBelow ?? Infinity, Number(a ?? b));
+    return " ";
+  });
+  text = text.replace(/(?:at most|up to|within|budget|maximum|max)\s*(?:rs\.?|₹)?\s*(\d+)|(?:₹|rs\.?)?\s*(\d+)\s*(?:rupees? )?(?:tak|ke andar)/g, (_, a, b) => {
+    filters.maxPrice = Math.min(filters.maxPrice ?? Infinity, Number(a ?? b));
+    return " ";
+  });
+  text = text.replace(/\bbina (moongfali|peanuts?|soy|dairy|eggs?|gluten|shellfish) ke\b/g, "without $1")
+    .replace(/\bnahi hona chahiye\b/g, "nahi").replace(/\bveg hi\b/g, "veg")
+    .replace(/\b(peanuts?|gluten|soy|dairy|eggs?|shellfish) ki allergy hai\b/g, "$1 allergy");
+  const excluded = new Set<NonNullable<Filters["excludeAllergens"]>[number]>();
+  const labels = "peanuts?|tree[ _-]nuts?|gluten|dairy|soy|eggs?|shellfish|moongfali";
+  const exclusion = new RegExp(String.raw`\b(?:no|without|avoid|allergic to|allergy to|bina)\s+((?:${labels})(?:\s*(?:and|,|aur)\s*(?:${labels}))*)\b|\b(${labels})(?:[- ]free| nahi| mat dalna| allergy)\b`, "g");
+  text = text.replace(exclusion, (_, list, single) => {
+    for (const label of (list ?? single).split(/\s*(?:and|,|aur)\s*/)) {
+      excluded.add(label === "moongfali" ? "peanut" : label.replace(/s$/, "").replace(/[ -]/g, "_"));
+    }
+    return " ";
+  });
+  if (excluded.size) filters.excludeAllergens = [...excluded];
+  text = text.replace(/\b(?:kam teekha|less spicy|not spicy)\b/g, "mild");
+  if (/\b(no|without|allerg\w*|avoid|free|except|bina|nahi|not|vegan|halal|nuts?|sugar|lactose|low|less|under|below)\b|[₹.]/.test(text)) {
+    return ask("Which exact restriction should I check? Please use a listed allergen or a whole-rupee limit.");
+  }
+  text = text.replace(/\s+/g, " ").trim();
+  const quantity = text.match(/\bfor (\d+)\b|^(?:(?:please |can you )?(?:order|get me|add|i want|mujhe) )?(\d+)\s+(?:portions? of )?/);
+  if (quantity) {
+    filters.quantity = Number(quantity[1] ?? quantity[2]);
+    text = text.replace(quantity[0], " ");
+  }
+  if (/\d/.test(text)) return ask("How many portions do you want, from 1 to 20?");
+  if (/\bjain\b/.test(text)) filters.diet = "jain";
+  else if (/\bveg(?:etarian)?\b/.test(text.replace(/non[- ]veg/g, ""))) filters.diet = "veg";
+  else if (/\beggetarian\b/.test(text)) filters.diet = "eggetarian";
+  else if (/\bnonveg\b/.test(text)) filters.diet = "nonveg";
+  if (/\bmild\b/.test(text) && /\b(?:spicy|teekha|teekhi|tikha)\b/.test(text)) return ask("Mild or spicy?");
+  if (/\bmild\b/.test(text)) filters.maxSpiceLevel = 2;
+  else if (/\b(?:spicy|teekha|teekhi|tikha)\b/.test(text)) filters.minSpiceLevel = 4;
+  if (/\b(?:cheapest|sasta|lowest price)\b/.test(text)) filters.sortBy = "lowestPrice";
+  if (/\b(?:top rated|highest rated|best rated)\b/.test(text)) filters.sortBy = "highestRating";
+  text = text.replace(/\bdessert\b/g, "desserts");
+  for (const cuisine of cuisines) {
+    if (text.includes(cuisine)) {
+      filters.cuisine = cuisine;
+      text = text.replace(cuisine, "");
+      break;
+    }
+  }
+  text = text.replace(/\b(?:i am|i eat|only|i prefer|i need|strictly|should be|must be|bring me|delivered|deliver|arriving|please|that can|it should|it must|show me|order me|something|which|gets here|to me|less than|within|is|ready|with delivery|can you)\b/g, " ")
+    .replace(/\b(dosa|idli|samosa|biryani|paratha|burger|pizza)s\b/g, "$1")
+    .replace(/[,!?]/g, " ").replace(/\b(?:non[- ]?veg|vegetarian|veg(?! (?:dum biryani|manchurian|hakka noodles))|eggetarian|jain|mild|spicy|teekha|teekhi|tikha|cheapest|sasta|fastest|lowest price|top rated|highest rated|best rated|for the office|i am|i want|get me|order|show me|find|suggest|recommend|please|some|something|nice|good|food|light|lunch|dinner|breakfast|meal|that|arrives?|in|within|delivery|and|a|an|the|mujhe|kuch|khana|dikhao|chahiye|mein|me|aur|rupees?)\b/g, " ")
+    .replace(/\s+/g, " ").trim();
+  if (text.length > 0) filters.dishName = text;
+  if (!Object.keys(filters).length && !/fastest/i.test(raw)) {
+    return /\bkuch\b/.test(raw) ? ask("Kaunsa khana chahiye?") : clarify();
+  }
+  return { kind: "search", filters: { sortBy: "fastestDelivery", ...filters } };
+}
+
+export function plan(text: string, planner: Planner = rules): Plan {
+  let candidate: unknown;
+  try { candidate = planner(text); }
+  catch { return clarify(); }
+  const parsed = planSchema.safeParse(candidate);
+  if (planner !== rules && parsed.success && parsed.data.kind !== "search") return clarify();
+  return parsed.success ? parsed.data : ask("Could you rephrase that with a dish and a quantity from 1 to 20?");
+}
+
+// Search filters apply to a candidate. Persist applicable order limits on the entire cart.
+export function limits(filters: Filters): Constraints {
+  const { diet, excludeAllergens, minSpiceLevel, maxSpiceLevel, priceBelow, maxPrice, maxEtaMinutes } = filters;
+  return { diet, allergens: excludeAllergens, minSpiceLevel, maxSpiceLevel, priceBelow, maxPrice, maxEtaMinutes };
+}

@@ -2,7 +2,122 @@
 
 A solo project for the India AI Open, AI Engineer Round 2 competition. The goal is a conversational food-ordering assistant that can search menus and respect a user's dietary restrictions.
 
-**Phase 6 adds [eight MCP tools](#phase-6-mcp-server) at `/mcp`.** The 28 REST endpoints and the MCP server share Express, PostgreSQL, Prisma ORM 7 and the same commerce rules. Explicit JSON mode supports offline catalogue browsing and public search. Account operations, checkout, authenticated search and MCP require PostgreSQL and return 503 in JSON mode. Delivery is simulated. No payment, dispatch, model key or paid API is involved.
+**Phase 7 adds a browser ordering assistant.** React and Express share one origin. The assistant calls the same [eight authenticated MCP tools](#phase-6-mcp-server) as external clients. Ordering is simulated. The deterministic planner uses no model, API key, paid hosting or external service. PostgreSQL is required for accounts, chat, MCP and checkout. JSON mode supports public catalogue browsing and search only.
+
+## Phase 7.1 walkthrough
+
+Try **Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.** The old parser removed “I am” but left “I'm” as a literal dish-name filter. Normalization now runs before extracting search terms. In Bengaluru with a vegetarian profile, peanut excluded and ₹300 saved, both forms and the shorter request produced the same four matching restaurants. The first recommendation was ₹272 with a 19-minute estimate.
+
+- Expand **Why this dish?** to see menu-label compatibility, estimated preparation and travel, spice, portion cost, remaining allowance and ranking. Illustrations are original SVGs. Badges compare only the visible page. Menu labels cannot establish kitchen cross-contact safety.
+- Use **Show more dishes** or type **aur dikhao**. **Pehla wala** selects the first option on the latest page. Try **I want lemon rice with peanuts** to see an explicit profile conflict. Choose the alternative search to drop the named target while keeping dietary restrictions, portions, price and time limits.
+- Add the ₹272 dish. **Under ₹300** caps the cart at ₹299, leaving ₹27. **Up to ₹300** allows ₹300. **Do kar do** proposes ₹544, which exceeds the strict cap by ₹245. The original cart stays intact. Expand **Tool activity** for the actual MCP operation, safe parameters, duration and result. A profile conflict can stop a request before any tool runs.
+- After approval, open **Order summary**. The five icons follow recorded milestones and show actual event times in IST. The quoted ETA remains separate from the accelerated simulation countdown. Cancellation is available while placed or accepted. If updates pause, use **Refresh status**. No GPS, courier or incident data is generated.
+
+### Verification comparison
+
+| Local check | Phase 7 baseline | Phase 7.1 |
+| --- | ---: | ---: |
+| Isolated tests | 87 | 95 |
+| PostgreSQL integration tests including 12 MCP cases | 68 | 73 |
+| Total passed | 155 | 168 |
+| Official prompts passing the original local scorer | 34/40 | 34/40 |
+| Detected violations | 0 | 0 |
+| Mean MCP calls per prompt | 1.825 | 1.7 |
+| Mean elapsed time per prompt on this machine | 174.95 ms | 239.65 ms |
+
+The Phase 7.1 run had zero failed or skipped tests. The same 12 MCP tests also passed separately. TypeScript, dataset validation, PostgreSQL catalogue verification and the production build passed. Chrome at 1360×920 and 390×844 exercised the original request, password toggle, explanation, trace, budget refusal, checkout, cancellation, opt-in alternatives, pagination, selection and all five live stages. A separate MCP client verified shared cart edits and stale confirmation rejection. The browser also completed two approvals, reload and cancellation. The five-stage check used temporary server offsets of 4, 12, 18 and 24 seconds. The defaults remain 15, 45, 90 and 150 seconds.
+
+The evaluation driver stops at review. It recorded **17 verified previews, 11 safe refusals, 6 clarifications and 6 infeasible exact requests**. The six still fail the original scorer. The diagnostics marked zero other agent failures and zero constraint violations. Timing includes setup and logout and varies with local load. The evaluation writes category totals and redacted failure records to `.cache/chat-eval.json`. Use each numeric ID to locate its scenario in the local official file and rerun `npm.cmd run eval:chat`. The agent never reads this file or the expected outcomes.
+
+| Scenario | Catalogue evidence |
+| --- | --- |
+| 5 | Pune has no paneer biryani. The ₹400 profile also precludes the requested high-value check. |
+| 6 | No Bengaluru venue matches the requested Spice House 7. |
+| 15 and 29 | No chicken biryani in Delhi or Pune respectively. |
+| 20 and 34 | No Desserts cuisine in Mumbai or Hyderabad respectively. |
+
+The planner remains deterministic and costs ₹0 in model calls. Phase 7.2 would need a verified free quota, server-side provider adapter, privacy and timeout controls and comparison against these fixtures. No external model is active. See the [decision and tracking design](ARCHITECTURE.md#phase-71-decisions-and-live-tracking).
+
+Use Node 22.16.0, npm and the three existing migrations. No Phase 7 migration or reseed is needed. React and React DOM 19.3.1, Vite 7.3.8 and React types are pinned. The interface uses ordinary CSS and a local SVG illustration. Prisma remains at 7.10.1.
+
+### Terminal 1 — isolated application
+
+Open a fresh Windows PowerShell window in the repository root. Start a dedicated local PostgreSQL server and use an existing **seeded** loopback database whose name ends in `_test`. The hidden prompt below expects a plain local URL including the user, password, 127.0.0.1 and database path. The overrides remain in this window. Leave an existing service on port 3000 alone. Install dependencies with `npm.cmd ci` on a fresh checkout.
+
+```powershell
+$secret = Read-Host 'Isolated PostgreSQL test URL' -AsSecureString
+$url = [System.Net.NetworkCredential]::new('', $secret).Password
+if ($url -notmatch '^postgres(ql)?://[^/?#]+@127\.0\.0\.1(:[0-9]+)?/[a-zA-Z0-9_]+_test$') {
+  throw 'Expected a loopback _test database'
+}
+$env:DATABASE_URL = $url
+$env:DIRECT_URL = $url
+Remove-Variable secret, url
+$env:DATA_SOURCE = 'postgres'
+$env:PORT = '3107'
+$env:NODE_ENV = 'production'
+npm.cmd run db:verify
+if ($LASTEXITCODE) { throw 'Check the isolated catalogue' }
+npm.cmd run check
+if ($LASTEXITCODE) { throw 'Check failed' }
+npm.cmd run test:db
+if ($LASTEXITCODE) { throw 'Database tests failed' }
+npm.cmd run eval:chat
+if ($LASTEXITCODE) { throw 'Evaluation failed' }
+npm.cmd start
+```
+
+The test and evaluation runs leave synthetic accounts and simulated orders in the test database. They never need a populated database to be seeded again. `npm.cmd run test:mcp` reruns a subset of `test:db`. For development, stop only your Phase 7 server, set `$env:NODE_ENV = 'development'` and run `npm.cmd run dev`. It builds the UI once and watches the TypeScript server. Use `npm.cmd run web:watch` in another terminal while editing browser files and refresh the page.
+
+### Terminal 2 — browser and external client
+
+```powershell
+$env:PORT = '3107'
+$base = "http://127.0.0.1:$env:PORT"
+Invoke-RestMethod "$base/health"
+Invoke-RestMethod "$base/health/ready"
+Start-Process $base
+```
+
+1. Create an account using a test email and a unique password of at least 15 characters. Select Bengaluru, vegetarian, peanut exclusion and ₹300. The avatar opens profile editing and sign out. Delivery address is optional.
+2. Try **something spicy under ₹300 in 30 minutes, no peanuts**. The verified first match was Mysore Masala Dosa (Regular), ₹272 and 19 minutes. The agent discovers it dynamically. On mobile open Cart from the header.
+3. Select the first result and review. Type **make it two**. The budget refusal leaves one portion and discards that review. A typed **yes** cannot purchase. Review again and click the amount button. Watch the simulated timeline. Cancel before preparation begins.
+4. Try **something nice**, then **Chinese food, I am allergic to soy**. Try **Mujhe kuch teekha ₹300 se kam 30 minute mein, bina moongfali**, **pehla wala**, **do kar do** or **nahi**. For an ambiguous edit, reply with the cart line number. For a swap, ask for **something cheaper** or **milder** and choose from the proposed replacements.
+5. For a separate high-value demo, use an empty cart, a ₹5,000 profile and **spicy in 30 minutes**. Add one dish, then set enough portions to exceed ₹2,000 without exceeding budget. At ₹272 per portion, **make it eight** gives ₹2,176. Review, confirm the displayed total, then decide again on the second card. Exactly ₹2,000 uses one approval.
+6. For handoff, mint a [personal token](#registered-browser-account) for the same registered account and use it with an independent MCP client. Make a preview there. Change quantity in the browser and try the older approval on that client. Expect `CART_CHANGED`. Separate calls to `/api/eval/token` create separate accounts. The standalone `npm.cmd run mcp:demo` uses a fresh account.
+
+### Conversation API
+
+`POST /api/chat` accepts JSON containing a public conversation UUID and one strict action. Send the login cookie with `X-Genie-CSRF: 1` or an existing authenticated bearer. The [action and event types](src/chat/contracts.ts) form the client contract. An example search turn follows.
+
+```json
+{
+  "conversation": "6d3541da-09fb-4928-a2e9-7b7c16f7ee6a",
+  "action": {"kind":"message","text":"Chicken biryani for two"}
+}
+```
+
+Read the SSE response incrementally with fetch. `sync` refreshes the cart. `select` uses the latest choices revision and one-based index. `review` generates a real preview. Only a distinct `approve` action matching the visible revision, stage and exact payable can submit the private server-side confirmation. The client never receives the underlying ID. `watch` streams changes to an owned order. `done` ends each bounded response. An interrupted purchase may already have committed. Check order history before making any new decision.
+
+### Phase 7 verification and limitations
+
+The Phase 7 baseline passed **155 tests with zero failures or skips**. See the [verification comparison](#verification-comparison) for the latest counts. Browser checks and evaluation are separate.
+
+`npm.cmd run eval:chat` exercises all 40 official prompts through the actual conversation API and loopback MCP. It writes redacted metadata to `.cache/chat-eval.json`. A synthetic user selects the first available option and requests review. The runner deliberately stops before approval. A local scorer checks clarification, safe refusal or a verified preview as applicable. This is a development metric, independent of the competition score.
+
+| Original Phase 7 run | Result |
+| --- | --- |
+| Successful scenarios | 34/40 (85%) |
+| Detected violations | 0 |
+| Average MCP calls per scenario | 1.825 |
+| Mean scenario latency including account setup and logout | 174.95 ms |
+| Model calls and additional API cost | 0 and ₹0 |
+
+Scenarios 5, 6, 15, 20, 29 and 34 lacked a verified matching preview. The local catalogue had no eligible match for those dish, venue or cuisine requests in the specified cities. Scenario 5 also has a ₹400 budget, incompatible with an order over ₹2,000. The high-value path was verified independently. No constraints were relaxed for scoring.
+
+**Walkthrough regression.** The first fixture run failed because “something nice” produced two questions in different languages. The planner now chooses one question. The fixture checks that only one question mark is present. Another regression protects menu clarification so selecting a restaurant number after “menu” only browses.
+
+**Limitations.** Rules recognize a bounded set of phrases, lack open-ended language reasoning and cannot verify undocumented ingredients. Search prices cover requested portions. Carrying `priceBelow` to checkout applies the strict cap to the complete cart. Chat state expires after 30 idle minutes or a process restart. Cart and order records persist. Keep the deployment on a single process with loopback enabled. Use HTTPS, set `CORS_ORIGINS` to the exact public origin, preserve the runtime port and disable proxy buffering of chat events. No deployment is automatic.
 
 ## Quick start
 
@@ -150,12 +265,12 @@ If a check fails, look for the file name, field path or record ID in the error. 
 | `npm run typecheck` | Checks the source and test files using strict TypeScript. Writes no JavaScript. |
 | `npm run validate:dataset` | Reads all three JSON files and verifies their structure and relationships. |
 | `npm test` | Runs 14 catalogue, 13 policy, 11 service, 21 Supertest API, 2 readiness, 8 account and 12 commerce tests without database access. |
-| `npm run build` | Compiles the production JavaScript without test files. |
+| `npm run build` | Generates Prisma, compiles the production server and bundles React under `dist/web`. |
 | `npm run check` | Runs the four commands above in order. Stops on the first failure. |
 | `npm run dev` | Starts the Express API with automatic restarts on source changes. |
 | `npm start` | Starts the compiled server after a build. |
 
-The Phase 6 run validated **120 restaurants, 6 cities, 3,000 dishes and 40 sample intents**. All **139 tests** passed with zero skipped. The 81 isolated tests and 46 existing PostgreSQL tests remain intact. The 12 new MCP tests bring PostgreSQL coverage to 58. Running conversations against sample intents remains future work.
+The catalogue contains **120 restaurants, 6 cities, 3,000 dishes and 40 sample intents**. All 139 Phase 6 tests remain included in [Phase 7 verification](#phase-7-verification-and-limitations).
 
 For the full integration suite use a separate PowerShell session with an existing, disposable local PostgreSQL database whose name ends in `_test`. Enter its private local connection string at the hidden prompt. These overrides last for this terminal only. Close it before switching back to the development branch.
 
@@ -398,7 +513,7 @@ An abbreviated preview for the first run illustrates the response. Treat the con
 
 1. Show the preview and amount. Obtain explicit approval before submitting the first ID. Each ID contains 32 random bytes and only its digest is stored. Each stage lasts five minutes by default.
 2. Up to and including ₹2,000, a successful placement creates one order. Above ₹2,000 the first approval consumes its ID and returns HTTP 202 with `data.code` equal to `SECOND_CONFIRMATION_REQUIRED`, `stage: 2`, the exact payable amount, a new ID and expiry. There is still no order.
-3. Ask again on a separate turn. Submit the second ID to the same place endpoint only after a new approval. The API enforces the sequence. The future agent must establish genuine user consent. A successful purchase returns HTTP 201, records `PLACED` and clears the cart. Check history after an uncertain network response.
+3. Ask again on a separate turn. Submit the second ID to the same place endpoint only after a new approval. The API enforces the sequence. Genie requires a separate amount-specific click. A successful REST purchase returns HTTP 201, records `PLACED` and clears the cart. Check history after an uncertain network response.
 
 | Seconds after placement | Status | Can cancel |
 | --- | --- | --- |
@@ -603,13 +718,13 @@ The seven v1 labels are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` a
 | Area | Implemented | Planned |
 | --- | --- | --- |
 | Catalogue and rules | PostgreSQL, Prisma ORM 7, JSON adapter, TypeScript, Zod and deterministic policy | Live availability updates and restaurant incidents |
-| Developer tools | npm, Node's test runner, `tsx`, Supertest | End-to-end intent evaluation |
-| User interface | Command-line validation | React, TypeScript, Vite, Tailwind CSS |
-| Backend | Express 5, Helmet, CORS, dotenv, selectable repositories, readiness, search, pricing, carts, confirmations, orders and simulated delivery | Server-Sent Events, group orders and Genie Rescue |
+| Developer tools | npm, Node's test runner, `tsx`, Supertest and a 40-prompt evaluation runner | Extended dialogue evaluation |
+| User interface | React, TypeScript, Vite, responsive CSS, authentication, cart, approvals and tracking | Additional accessibility and device coverage |
+| Backend | Express 5, Helmet, CORS, dotenv, repositories, readiness, search, pricing, carts, confirmations, orders, simulated delivery and SSE chat | Group orders and Genie Rescue |
 | Identity | Argon2id, cookie sessions, profiles, evaluation tokens and personal bearer tokens | Account recovery, token retention jobs and shared rate limiting |
-| Assistant integration | Streamable HTTP MCP server, eight tools and an official SDK demo client | Genie web agent and an LLM with tool calling |
+| Assistant integration | Streamable HTTP MCP server, eight tools, official SDK clients and deterministic web agent | Optional free model integration |
 
-Catalogue operations remain read-only. External clients can use the same `/mcp` tools planned for the Genie agent. The endpoint currently supports bearer credentials and request/response operations only. OAuth discovery, subscriptions and resumable streams are outside this phase. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
+Catalogue operations remain read-only. External clients use the same `/mcp` tools as Genie. Browser SSE runs on `/api/chat`. The MCP endpoint supports bearer credentials and request/response operations. OAuth discovery and resumable streams remain outside this phase. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
 
 ## AI usage log
 
@@ -622,5 +737,7 @@ Catalogue operations remain read-only. External clients can use the same `/mcp` 
 | 2026-12-23 | OpenAI Codex | Added Phase 4 migration, Argon2id authentication, profiles, evaluation and personal tokens, authenticated search, tests and documentation. Reused a loopback connection after intermittent Windows socket resets. | Verified 69 isolated tests, 20 PostgreSQL tests and 19 compiled HTTP requests on an isolated PostgreSQL 17 instance. Prisma reported no schema difference. The developer subsequently confirmed the two-migration Neon baseline. |
 | 2026-12-23 | OpenAI Codex | Implemented Phase 5 carts, checkout, approval stages, order snapshots, timeline and cancellation. Resumed the interrupted review, tightened expiry and cancellation handling and added a PowerShell walkthrough. | 81 isolated and 46 local PostgreSQL tests passed. Verified production compilation, 42 HTTP checks and both walkthrough modes. Neon deployment remains a separate manual step. |
 | 2026-12-23 | OpenAI Codex | Added Phase 6 stateless MCP, typed tools, real client tests, the approval demo and Inspector instructions. | Passed 81 isolated and 58 local PostgreSQL tests. Verified both compiled checkout paths and Inspector CLI list and search. GUI testing remains pending. |
+| 2026-12-25 | OpenAI Codex | Implemented Phase 7 web ordering, plan validation, scoped MCP delegation, approval controls, SSE, evaluation and documentation. | 87 isolated and 68 PostgreSQL tests passed, Chrome desktop and mobile checks passed, 40 official prompts exercised locally. |
+| 2026-12-25 | OpenAI Codex | Resumed Phase 7.1, reproduced the contraction bug, refined planning and recovery, built recommendation receipts and live tracking, added diagnostics and regression tests. | 95 isolated and 73 local PostgreSQL tests passed. Both Chrome layouts reached delivery. Original scorer remained at 34/40 with zero detected violations. |
 
 The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. No model is called at runtime.

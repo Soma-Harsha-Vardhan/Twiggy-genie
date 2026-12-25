@@ -5,6 +5,7 @@ import { restrictedProfile } from "../auth/profile.js";
 import type { Identity } from "../auth/service.js";
 import type { Dish, Restaurant } from "../catalogue.js";
 import type { Change } from "../commerce/cart.js";
+import { pricing } from "../commerce/rules.js";
 import type { presentOrder } from "../commerce/orders.js";
 import type { CommerceService } from "../commerce/service.js";
 import { HttpError } from "../http/middleware.js";
@@ -12,7 +13,7 @@ import { checkDish } from "../policy.js";
 import type { MenuRepository } from "../repository.js";
 import { paginate } from "../services/pagination.js";
 import { fitsBudget } from "../services/pricing.js";
-import { searchMenu } from "../services/search.js";
+import { searchMenu, type EmptyReason } from "../services/search.js";
 import * as schema from "./schemas.js";
 
 // Parse a fresh allowlisted object before producing either representation.
@@ -81,14 +82,18 @@ export function createToolServer(repo: MenuRepository, commerce: CommerceService
       city: profile.city, diet: profile.diet, allergens: profile.allergens,
       coordinates: profile.coordinates ?? undefined, budget: profile.budget,
     }, { diet });
-    const matches = searchMenu(await repo.getMenu(trusted.city), trusted, filters, sortBy);
+    const catalogue = await repo.getMenu(trusted.city);
+    let emptyReason: EmptyReason | undefined;
+    const matches = searchMenu(catalogue, trusted, filters, sortBy, reason => { emptyReason = reason; });
     const { items, pagination } = paginate(matches.restaurants, { page, limit });
     return {
       locationSource: matches.locationSource, pagination,
+      priceLimit: pricing(0, profile.budget, filters).budget,
+      ...(emptyReason && { emptyReason }),
       restaurants: items.map((row) => ({
         ...venue(row), matchingDishes: row.dishes.length,
         dishes: row.dishes.slice(0, dishLimit).map((dish) => ({
-          ...food(dish, true), totalPrice: dish.totalPrice, etaMinutes: dish.etaMinutes,
+          ...food(dish, true), totalPrice: dish.totalPrice, etaMinutes: dish.etaMinutes, prepMinutes: dish.prep_minutes,
         })),
       })),
     };

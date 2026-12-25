@@ -39,7 +39,7 @@ export function authenticate(auth: AuthService, mode: "required" | "optional" | 
     const input = credential(req, auth);
     if (!input && mode === "optional") return next();
     const identity = input && (mode !== "bearer" || input.transport === "bearer")
-      && await auth.authenticate(input.raw, input.transport);
+      && await auth.authenticate(input.raw, mode === "bearer" ? "mcp" : input.transport);
     if (!identity) {
       if (mode === "bearer") res.set("WWW-Authenticate", 'Bearer realm="twiggy-genie"');
       throw new HttpError(401, "UNAUTHORIZED", "Authentication required");
@@ -78,7 +78,12 @@ function ownProfile(user: Identity["user"]) {
 export function checkOrigin(origins: string[]): RequestHandler {
   return (req, _res, next) => {
     const origin = req.get("origin");
-    if (origin !== undefined && !origins.includes(origin)) throw new HttpError(403, "FORBIDDEN", "Origin not allowed");
+    const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "");
+    const sameLocalSite = local && ["localhost", "127.0.0.1"].some(host =>
+      origin === `http://${host}:${req.socket.localPort}` && origin === "http://" + req.get("host"));
+    if (origin !== undefined && !sameLocalSite && !origins.includes(origin)) {
+      throw new HttpError(403, "FORBIDDEN", "Origin not allowed");
+    }
     next();
   };
 }
