@@ -153,3 +153,19 @@ progress{width:100%;height:10px;accent-color:#41724d;margin-bottom:12px}
  .compose input{padding:10px 5px}
 }
 @media(max-width:420px){.location{display:none}.chips button{font-size:.84rem}}
+
+.decision{margin-top:10px;font-size:.9rem;overflow-wrap:anywhere}
+.decision summary{cursor:pointer;color:#97360e;font-weight:650;padding-block:8px}
+.decision small{display:block;font-size:.82rem}
+.decision ol{padding:0;margin:8px 0}
+.decision li{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 3ch;gap:10px;align-items:center;margin-block:4px}
+.decision li b{text-align:right;font-variant-numeric:tabular-nums}
+.decision meter{width:100%}
+.decision .row{margin:4px 0;flex-wrap:wrap}
+.trade-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px}
+.decision article{background:var(--light);border:1px solid var(--rule);padding:12px;border-radius:14px;margin-block:8px}
+.trade-grid article{display:flex;flex-direction:column;gap:4px}
+.trade-grid button{margin-top:auto;text-align:left;min-height:42px}
+.trade-grid b,.savings b{color:#145e3c}
+.trade-grid b{background:#e7f2e7;align-self:start;border-radius:6px;padding:3px 7px;margin-bottom:4px}
+.save-check{color:#135738;background:#edf3e6;border-radius:12px;padding:9px}

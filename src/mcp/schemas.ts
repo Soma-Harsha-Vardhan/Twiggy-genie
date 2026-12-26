@@ -1,3 +1,5 @@
+import { savingsSchema } from "../commerce/savings.js";
+import { decisionSchema } from "../services/decisions.js";
 import { z } from "zod";
 import { profileSchema, rating, restaurantId, spiceLevel } from "../catalogue.js";
 import { constraints, dishId } from "../commerce/rules.js";
@@ -12,6 +14,7 @@ const filters = searchFiltersSchema.shape;
 
 export const searchInput = z.strictObject({
   ...filters,
+  explain: z.boolean().optional().describe("Include counts and hypothetical changes. Only restaurants are matches."),
   isOpen: filters.isOpen.describe("Search accepts true only. Use get_menu to browse closed venues."),
   cuisine: filters.cuisine.describe("Exact cuisine, ignoring case."),
   restaurantName: filters.restaurantName.describe("Part of the restaurant name."),
@@ -45,7 +48,7 @@ const food = z.strictObject({
 });
 const locationSource = z.enum(["city", "user"]);
 export const searchOutput = z.strictObject({
-  locationSource, pagination,
+  locationSource, pagination, decision: decisionSchema.optional(),
   priceLimit: count.optional(),
   emptyReason: z.enum(["VENUE", "CLOSED", "CUISINE", "DISH", "ALLERGEN", "DIET", "BUDGET", "ETA", "COMBINATION"]).optional(),
   restaurants: z.array(listing.extend({
@@ -57,14 +60,17 @@ export const menuOutput = z.strictObject({
   restaurant: listing, pagination, dishes: z.array(food.extend({ withinBudget: z.boolean() })),
 });
 
-export const empty = z.strictObject({});
+export const viewInput = z.strictObject({ suggestSavings: z.boolean().optional() });
 export const previewInput = z.strictObject({
   constraints: constraints.optional().describe("Extra cart limits. These persist until checkout or explicit clear."),
 });
 export const editInput = previewInput.extend({
-  operation: z.enum(["add", "set", "remove", "replace", "clear"]).default("add")
+  operation: z.enum(["add", "set", "remove", "replace", "clear", "applySavings"]).default("add")
     .describe("Add increments. Set needs quantity. Remove needs only dishId. Clear takes no other fields."),
-  dishId: dishId.optional().describe("Required except for clear. For replace, the old dish."),
+  proposedAdd: z.strictObject({ dishId, quantity: portions, constraints: constraints.optional() }).optional()
+    .describe("Only for applySavings after a blocked addition. Repeat the exact proposed addition."),
+  savingsKey: savingsSchema.shape.key.optional().describe("Only for applySavings after explicit approval of the exact offer."),
+  dishId: dishId.optional().describe("Required except for clear and applySavings. For replace, the old dish."),
   quantity: portions.optional().describe("Add defaults to one. Replace defaults to the original quantity."),
   replacementDishId: dishId.optional().describe("New dish, required only for replace."),
 });
@@ -79,7 +85,7 @@ const delivery = z.strictObject({ city, locationSource, etaMinutes: count });
 const amounts = { subtotal: count, payable: count, items: z.array(line), delivery };
 export const cartOutput = z.strictObject({
   ...amounts, restaurant: venue.nullable(), budget: count, remaining: count, exceeded: count,
-  cartVersion: count, constraints,
+  cartVersion: count, constraints, savings: savingsSchema.optional(),
   // Only return the decision, never the saved profile.
   safety: z.object({ allowed: z.boolean(), code: z.string().optional(),
     message: z.string().optional(), action: z.string().optional() }),

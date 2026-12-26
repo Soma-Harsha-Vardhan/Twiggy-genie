@@ -1,3 +1,4 @@
+import type { Decision } from "../services/decisions.js";
 import { z } from "zod";
 import * as s from "../mcp/schemas.js";
 import { dishId } from "../commerce/rules.js";
@@ -21,11 +22,18 @@ export type MatchInfo = {
   minSpice?: number | undefined; maxSpice?: number | undefined; maxEta?: number | undefined;
   more: boolean;
 };
+export type Receipt = Decision & {
+  revision: string; cap: number; minutes?: number | undefined; quantity: number; canRaise: boolean;
+};
+export type Offer = Omit<NonNullable<Cart["savings"]>, "key"> & { revision: string; version: number; includesAddition?: boolean };
 export type Review = {
   cart: Cart; revision: string; stage: 1 | 2; expiresAt: string; requiresSecondConfirmation: boolean;
 };
 
 const action = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("savings") }),
+  z.strictObject({ kind: z.literal("applySavings"), revision: z.uuid() }),
+  z.strictObject({ kind: z.literal("adjust"), revision: z.uuid(), index: z.int().min(0).max(2) }),
   z.strictObject({ kind: z.literal("sync"), cartOnly: z.boolean().optional() }),
   z.strictObject({ kind: z.enum(["review", "clear", "decline"]) }),
   z.strictObject({ kind: z.literal("message"), text: z.string().trim().min(1).max(400) }),
@@ -45,7 +53,7 @@ export type Event =
   | { type: "planning"; receipt: Planning }
   | { type: "tool"; phase: "start"; name: Tool; inputs: string }
   | { type: "tool"; phase: "finish"; name: Tool; duration: number; outcome: string; summary: string; inputs: string }
-  | { type: "reply"; text: string; code: string; reason?: string; alternatives?: boolean }
+  | { type: "reply"; text: string; code: string; reason?: string; alternatives?: boolean; decision?: Receipt | undefined; offer?: Offer }
   | { type: "choices"; revision: string; items: Choice[]; swap: boolean; info?: MatchInfo }
   | { type: "menu"; menu: Output<"get_menu"> }
   | { type: "cart"; cart: Cart }

@@ -4,6 +4,30 @@ A solo project for the India AI Open, AI Engineer Round 2 competition. The goal 
 
 **Phase 7 adds a browser ordering assistant.** React and Express share one origin. The assistant calls the same [eight authenticated MCP tools](#phase-6-mcp-server) as external clients. Ordering is simulated. The deterministic planner uses no model, API key, paid hosting or external service. PostgreSQL is required for accounts, chat, MCP and checkout. JSON mode supports public catalogue browsing and search only.
 
+## Phase 8 · Search trade-offs, decision receipts and cart savings
+
+All three features use the existing eight MCP tools and the shared catalogue. They require no new API key, migration, seed or paid service. A new application build is required.
+
+### Walkthrough with simulated orders
+
+1. Start with an empty cart in Bengaluru, vegetarian, excluding peanut, ₹300 profile budget and default coordinates. Send **Find something spicy, vegetarian, without peanuts, under ₹250 within 30 minutes.** A strict ₹250 threshold permits ₹249. The two closest changes are eight more minutes for ₹114 Pav Bhaji or ₹23 more in the request cap for ₹272 Mysore Masala Dosa. **Search with this change** runs a fresh search. It does not add an item or loosen a saved restriction.
+2. Search for **Spicy under ₹300 in 30 minutes, no peanuts**. Open **Decision receipt**. Of 500 Bengaluru dishes, 450 are at open restaurants, 358 pass the diet, 291 remain after exclusions, 43 meet the spice level, 22 meet the price and four meet the deadline. Expand the restaurant breakdown, ask **Why did you recommend this?** or try **What if I can wait another 10 minutes?**. **Why this dish?** shows the preparation and travel split. Menu labels cannot guarantee the absence of cross-contact.
+3. In a separate test profile use Pune, vegetarian, ₹500 and no exclusions. Search **Jeera Rice from Dosa House 41** and add the ₹228 listing. Search **Chole Bhature from Dosa House 41** and choose the ₹343 listing. The original addition exceeds the budget. Genie offers a ₹228 listing, shows the rating change from 4.7 to 4.5 and prep change from 15 to 20 minutes. The original cart stays at ₹228 until you select **Add with savings**. That action changes the cart to ₹456. Checkout still requires a fresh review and approval.
+4. To test an existing cart instead, use a separate ₹600 test profile in Pune and add the two original listings. Select **Check cart savings** or send **Optimise my cart**. Compare the ₹571 and ₹456 totals. Select **Keep original** to decline.
+
+### Reproduce the checks
+
+Use the isolated database instructions below for database tests and both evaluations. The catalogue and type checks use local files. Keep the official dataset outside Git.
+
+```powershell
+npm.cmd run check
+npm.cmd run test:db
+npm.cmd run eval:chat
+npm.cmd run eval:simulated
+```
+
+The isolated Phase 8 run passed 128 local tests and 84 PostgreSQL tests, including the MCP tests. Both evaluations retained 34/40, 1.7 tool calls per case and zero detected policy violations. The six previously unavailable cases remain unresolved. No live model was called. Chromium checks at 1360×920 and 390×844 covered trade-offs, receipts, what-if searches, the blocked addition and applying the proposed savings. This run used Node 24 and an isolated PostgreSQL instance. The existing Render service uses Node 22.16.0.
+
 ## Phase 7.2 optional search planning
 
 **Local rules are the default.** The browser and all eight MCP tools work without a model. With explicit opt-in, Gemini can interpret complex food search language and Groq can handle a permitted request when Gemini is unavailable. No new package, migration or reseed is required. Prisma stays at 7.10.1.
@@ -866,5 +890,6 @@ Catalogue operations remain read-only. External clients use the same `/mcp` tool
 | 2026-12-25 | OpenAI Codex | Resumed Phase 7.1, reproduced the contraction bug, refined planning and recovery, built recommendation receipts and live tracking, added diagnostics and regression tests. | 95 isolated and 73 local PostgreSQL tests passed. Both Chrome layouts reached delivery. Original scorer remained at 34/40 with zero detected violations. |
 | 2026-12-26 | OpenAI Codex | Completed optional Gemini and Groq planning, privacy checks, quota reservations, recovery, trace, opt-in CLI and evaluation comparison. | 191 tests passed. Chrome verified both layouts with intercepted responses. Both evaluations scored 34/40 with zero detected violations. No live model verification. |
 | 2026-12-26 | OpenAI Codex | Replayed discovery and focus regressions, protected local searches, added per-message evidence and authenticated cart notifications. | 201 tests passed. Both offline runs scored 34/40. Chrome verified idle and focus counts, two layouts and cross-client updates. |
+| 2026-12-26 | OpenAI Codex | Implemented Phase 8 trade-offs, filter receipts, what-if searches, cart savings and opt-in replacements in a separate workspace. | Tested against local data and isolated PostgreSQL. Verified desktop and mobile browser flows. |
 
 The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. Model planning requires explicit server opt-in.

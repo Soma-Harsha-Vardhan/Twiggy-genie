@@ -1,3 +1,4 @@
+import { savingsSchema } from "../commerce/savings.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { z } from "zod";
@@ -5,11 +6,11 @@ import type { AuthService, Identity } from "../auth/service.js";
 import { outputs, type Call, type Emit, type Output, type Tool } from "./contracts.js";
 
 export class Rejection extends Error {
-  constructor(readonly code: string, message: string) { super(message); }
+  constructor(readonly code: string, message: string, readonly suggestion?: { savings: z.infer<typeof savingsSchema>; version: number }) { super(message); }
 }
 const receipt = z.object({ error: z.object({
   code: z.string().regex(/^[A-Z_]+$/), message: z.string().max(220), action: z.string().max(200).optional(),
-  details: z.object({ payable: z.int(), budget: z.int(), exceeded: z.int() }).partial().optional(),
+  details: z.object({ payable: z.int(), budget: z.int(), exceeded: z.int(), savings: savingsSchema, cartVersion: z.int() }).partial().optional(),
 }) });
 
 // Only bounded numbers and enums. Never echo free text, order IDs or approval arguments.
@@ -18,7 +19,7 @@ function traceInputs(args: Record<string, unknown>) {
   for (const key of ["quantity", "priceBelow", "maxPrice", "maxEtaMinutes", "minSpiceLevel", "maxSpiceLevel", "page"]) {
     if (typeof args[key] === "number") parts.push(key + "=" + args[key]);
   }
-  if (typeof args.operation === "string" && ["add", "set", "remove", "replace", "clear"].includes(args.operation)) {
+  if (typeof args.operation === "string" && ["add", "set", "remove", "replace", "clear", "applySavings"].includes(args.operation)) {
     parts.push(args.operation);
   }
   return parts.join(" · ");
@@ -56,7 +57,8 @@ export async function withTools(auth: AuthService, identity: Identity, port: num
             summary = requested + `That would total ₹${d.payable}, which is ₹${d.exceeded} over your ₹${d.budget} limit. ` +
               "Your cart is unchanged. Keep it or look for something cheaper.";
           }
-          throw new Rejection(error.code, summary);
+          throw new Rejection(error.code, summary, d?.savings && d.cartVersion !== undefined
+            ? { savings: d.savings, version: d.cartVersion } : undefined);
         }
         const data = outputs[name].parse(result.structuredContent);
         outcome = "status" in data ? data.status : "OK";

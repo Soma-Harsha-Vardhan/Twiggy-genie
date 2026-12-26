@@ -7,6 +7,8 @@ import type { Constraints } from "../commerce/rules.js";
 const target = z.int().min(1).max(25).optional();
 export const planSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("search"), filters: searchInput }),
+  z.strictObject({ kind: z.literal("whatIf"), field: z.enum(["money", "time"]), amount: z.int().positive().max(10000) }),
+  z.strictObject({ kind: z.enum(["why", "savings"]) }),
   z.strictObject({ kind: z.literal("ask"), question: z.string().max(160) }),
   z.strictObject({ kind: z.literal("select"), index: target }),
   z.strictObject({ kind: z.literal("set"), index: target, quantity: z.int().min(1).max(20) }),
@@ -24,6 +26,11 @@ const clarify = () => ask("Which dish or cuisine would you like?");
 
 function rules(raw: string): unknown {
   let text = normalize(raw);
+  if (/^(?:optimise|optimize|save on|check savings for) (?:my |the )?cart[.!?]?$/.test(text)) return { kind: "savings" };
+  if (/^why(?: this dish| this| did you (?:choose|recommend|pick) (?:this|that|it))?[?]?$/.test(text)) return { kind: "why" };
+  const money = text.match(/^what if i (?:increase|raise) (?:my |the )?budget by ₹?\s*(\d+)(?: rupees)?\??$/);
+  const time = text.match(/^what if i (?:can )?wait (?:another |an extra )?(\d+) (?:more )?minutes?\??$/);
+  if (money || time) return { kind: "whatIf", field: money ? "money" : "time", amount: Number((money ?? time)![1]) };
   if (/^(?:show (?:me )?alternatives|other options|kuch aur dikhao)$/.test(text)) return { kind: "alternatives" };
   if (/^(?:show more|more|next|next page|aur dikhao)$/.test(text)) return { kind: "more" };
   if (/^(?:order mat karo|nahi[,\s]+rehne do|do not (?:order|place(?: the)? order)|cancel checkout)$/.test(text)) return { kind: "decline" };
@@ -124,7 +131,7 @@ function rules(raw: string): unknown {
       break;
     }
   }
-  text = text.replace(/\b(?:i am|i eat|only|i prefer|i need|strictly|should be|must be|bring me|delivered|deliver|arriving|please|that can|it should|it must|show me|order me|something|which|gets here|to me|less than|within|is|ready|with delivery|can you)\b/g, " ")
+  text = text.replace(/\b(?:find me|find|i am|i eat|only|i prefer|i need|strictly|should be|must be|bring me|delivered|deliver|arriving|please|that can|it should|it must|show me|order me|something|which|gets here|to me|less than|within|is|ready|with delivery|can you)\b/g, " ")
     .replace(/\b(dosa|idli|samosa|biryani|paratha|burger|pizza)s\b/g, "$1")
     .replace(/[,!?]/g, " ").replace(/\b(?:non[- ]?veg|vegetarian|veg(?! (?:dum biryani|manchurian|hakka noodles))|eggetarian|jain|mild|spicy|teekha|teekhi|tikha|cheapest|sasta|fastest|lowest price|top rated|highest rated|best rated|for the office|i am|i want|get me|order|show me|find|suggest|recommend|please|some|something|nice|good|food|light|lunch|dinner|breakfast|meal|that|arrives?|in|within|delivery|and|a|an|the|mujhe|kuch|khana|dikhao|chahiye|mein|me|aur|rupees?)\b/g, " ")
     .replace(/\s+/g, " ").trim();

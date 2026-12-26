@@ -1,3 +1,4 @@
+import { DecisionPanel, SavingsPanel } from "./decisions.js";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Action, Cart, Event, Order, Review } from "../src/chat/contracts.js";
@@ -133,7 +134,9 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     const target = review ? feed.querySelector(".quote") : last?.type === "choices"
       ? Array.from(feed.querySelectorAll(".options")).at(-1)?.previousElementSibling
       : last?.type === "reply" && last.code === "PLACED" ? feed.querySelector(".tracking") : null;
-    if (target) target.scrollIntoView({ block: "start" });
+    if (last?.type === "reply" && (last.offer || last.decision)) {
+      Array.from(feed.querySelectorAll(".bubble")).at(-1)?.scrollIntoView({ block: "start" });
+    } else if (target) target.scrollIntoView({ block: "start" });
     else if (last && order) Array.from(feed.querySelectorAll(".bubble")).at(-1)?.scrollIntoView({ block: "nearest" });
     else end.current?.scrollIntoView({ block: "end" });
   }, [messages, review, order?.orderId]);
@@ -188,11 +191,15 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
               if (m.type === "menu") return <details key={i} open><summary>{m.menu.restaurant.name}</summary>
                 {m.menu.dishes.map(d => <p key={d.id}>{d.name} · ₹{d.price} · {d.dietaryEligible && d.withinBudget ? "Fits profile" : "Restricted"}</p>)}</details>;
               return <div className={"bubble " + m.type} key={i}>{m.text}
+                {m.type === "reply" && m.decision && <DecisionPanel data={m.decision} send={send}
+                  active={i === messages.length - 1 || (i === messages.length - 2 && messages.at(-1)?.type === "choices")}/>}
+                {m.type === "reply" && m.offer && <SavingsPanel data={m.offer} send={send}
+                  active={i === messages.length - 1 && cart?.cartVersion === m.offer.version}/>}
                 {m.type === "user" && m.plan && <PlanDetails plan={m.plan}/>}
                 {m.type === "reply" && m.alternatives && i === messages.length - 1 &&
                   <div className="chips"><button onClick={() => send({ kind: "message", text: "Show alternatives" })}>
                     Try other dishes and restaurants with the same limits</button></div>}
-                {m.type === "reply" && m.code === "BUDGET_EXCEEDED" && i === messages.length - 1 &&
+                {m.type === "reply" && m.code === "BUDGET_EXCEEDED" && !m.offer && i === messages.length - 1 &&
                   <div className="chips"><button onClick={() => send({ kind: "decline" })}>Keep cart</button>
                     <button onClick={() => send({ kind: "message", text: "something cheaper" })}>Find cheaper</button></div>}
               </div>;
@@ -225,6 +232,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
         <fieldset disabled={busy}><Basket cart={cart} send={send}/></fieldset>
         <div className="balance">
           <Budget cart={cart} saved={user.profile.budget}/>
+          {cart?.safety.allowed && <button className="save-check" disabled={busy} onClick={() => send({ kind: "savings" })}>Check cart savings</button>}
           <button className="primary" disabled={busy || !cart?.safety.allowed} onClick={() => send({ kind: "review" })}>Review order →</button>
           <button disabled={busy} onClick={() => send({ kind: "sync" })}>Refresh cart</button>
         </div>

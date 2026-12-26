@@ -532,3 +532,77 @@ scenario("named milder swap resolves a current cart line and waits for a fresh c
   assert.equal((await a.send("first")).code, "CART_CHANGED");
   assert.equal((await a.send("cart")).cart?.items[0]?.quantity, 2);
 });
+
+scenario("decision receipt and what-if searches never add a near miss", async () => {
+  const a = await user();
+  const query = "Find something spicy, vegetarian, without peanuts, under ₹250 within 30 minutes.";
+  const first = await a.send(query);
+  const data = first.events.find(e => e.type === "reply")?.decision;
+  assert.ok(data && data.tradeoffs.length === 2);
+  assert.equal(first.choices, undefined);
+  assert.equal((await a.send("first")).code, "CLARIFY");
+  assert.equal((await a.send("cart")).cart?.payable, 0);
+  const next = (await a.send(query)).events.find(e => e.type === "reply")!.decision!;
+  const option = { kind: "adjust", revision: next.revision, index: 1 } as const;
+  assert.equal((await a.send(option)).choices?.items[0]?.id, "D2114");
+  assert.equal((await a.send("Why did you recommend this?")).code, "EXPLAINED");
+  assert.equal((await a.send(option)).code, "CLARIFY");
+  await a.send(query);
+  const slower = await a.send("What if I can wait another 10 minutes?");
+  assert.equal(slower.choices?.info?.maxEta, 40);
+  assert.equal(slower.choices?.info?.priceLimit, 249);
+  const wider = await a.send("What if I increase my budget by ₹500?");
+  assert.equal(wider.choices?.info?.priceLimit, 300);
+  assert.equal((await a.send("cart")).cart?.items.length, 0);
+});
+
+async function pune(budget: number) {
+  const a = await user({ city: "Pune", budget });
+  const add = async (text: string, id: string) => {
+    const { choices } = await a.send(text + " from Dosa House 41");
+    assert.ok(choices);
+    const index = choices.items.findIndex(i => i.id === id) + 1;
+    assert.ok(index);
+    return a.send({ kind: "select", revision: choices.revision, index });
+  };
+  assert.equal((await add("Jeera Rice", "D1001")).cart?.payable, 228);
+  return { a, result: await add("Chole Bhature", "D1006") };
+}
+
+scenario("a blocked ₹571 cart can become ₹456 only after approval of the exact addition", async () => {
+  const { a, result } = await pune(500);
+  assert.equal(result.code, "BUDGET_EXCEEDED");
+  const offer = result.events.find(e => e.type === "reply")?.offer;
+  assert.ok(offer?.includesAddition);
+  assert.equal(offer.before, 571);
+  assert.equal(offer.after, 456);
+  assert.equal((await chat(a.headers).send("cart")).cart?.payable, 228);
+  const apply = { kind: "applySavings", revision: offer.revision } as const;
+  assert.equal((await (await user()).send(apply)).code, "CART_CHANGED");
+  const updated = await a.send(apply);
+  assert.deepEqual(updated.cart?.items.map(i => i.dishId), ["D1001", "D1007"]);
+  assert.equal(updated.cart?.payable, 456);
+  assert.equal(updated.cart?.cartVersion, offer.version + 1);
+  assert.equal((await a.send(apply)).code, "CART_CHANGED");
+  assert.equal((await a.send("review")).review?.cart.payable, 456);
+});
+
+scenario("savings require explicit approval and another client's edit invalidates the offer", async () => {
+  const { a, result } = await pune(1000);
+  assert.equal(result.cart?.payable, 571);
+  const preview = async () => (await a.send("Optimise my cart")).events.find(e => e.type === "reply")!.offer!;
+  const offer = await preview();
+  assert.equal(offer.after, 456);
+  assert.equal((await a.send("yes")).code, "CLARIFY");
+  assert.equal((await a.send({ kind: "applySavings", revision: offer.revision })).code, "CART_CHANGED");
+  assert.equal((await a.send("cart")).cart?.payable, 571);
+  const stale = await preview();
+  const b = chat(a.headers);
+  const changed = (await b.send({ kind: "set", dishId: "D1001", quantity: 2 })).cart!;
+  assert.equal((await a.send({ kind: "applySavings", revision: stale.revision })).code, "CART_CHANGED");
+  assert.deepEqual((await a.send("cart")).cart, changed);
+  const review = (await b.send("review")).review!;
+  const fresh = await preview();
+  assert.equal((await a.send({ kind: "applySavings", revision: fresh.revision })).cart?.payable, 684);
+  assert.equal((await b.send(approve(review))).code, "CART_CHANGED");
+});

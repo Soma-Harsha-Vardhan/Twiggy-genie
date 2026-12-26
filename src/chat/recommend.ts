@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Identity } from "../auth/service.js";
 import { stricterDiet } from "../auth/profile.js";
-import type { Call, Choice, Emit, MatchInfo, Output } from "./contracts.js";
+import type { Call, Choice, Emit, MatchInfo, Output, Receipt } from "./contracts.js";
 import type { Filters } from "./plan.js";
 
 export type Preferences = Pick<Identity["user"]["profile"], "diet" | "allergens" | "budget">;
@@ -17,10 +17,17 @@ const explanations: Record<Reason, string> = {
   ETA: "No eligible match meets that delivery time. Which other dish should I check?",
   COMBINATION: "No dish meets the full combination of filters. Which preference would you like to change?",
 };
+function receipt(found: Output<"search_restaurants">, filters: Filters, profile: Preferences): Receipt | undefined {
+  if (!found.decision) return;
+  const cap = found.priceLimit ?? profile.budget;
+  return { ...found.decision, revision: randomUUID(), cap, minutes: filters.maxEtaMinutes,
+    quantity: filters.quantity, canRaise: cap < profile.budget };
+}
+
 export type List = {
   revision: string; items: Choice[]; filters: Filters;
   replace?: { dishId: string; version: number };
-  next?: { remaining: Choice[]; pages: number; info: MatchInfo };
+  next?: { remaining: Choice[]; pages: number; info: MatchInfo; decision: Receipt | undefined };
 };
 
 function explicitConflict(filters: Filters, profile: Preferences) {
@@ -69,10 +76,11 @@ export async function recommendations(input: Filters, profile: Preferences, call
   let next = previous?.next;
   if (!next?.remaining.length) {
     if (previous) filters.page++;
-    const found = await call("search_restaurants", { ...filters, dishLimit: 25 });
+    const found = await call("search_restaurants", { ...filters, dishLimit: 25, explain: true });
+    const decision = receipt(found, filters, profile);
     if (!found.restaurants.length) {
       const reason = found.emptyReason ?? "COMBINATION";
-      emit({ type: "reply", code: "NO_MATCH", reason, text: explanations[reason] });
+      emit({ type: "reply", code: "NO_MATCH", reason, decision, text: decision?.tradeoffs.length ? "No exact match. Here are the closest changes within your profile budget." : explanations[reason] });
       return;
     }
     // Give each restaurant two spots before showing the rest of its menu.
@@ -85,12 +93,12 @@ export async function recommendations(input: Filters, profile: Preferences, call
       sort: filters.sortBy ?? "fastestDelivery", minSpice: filters.minSpiceLevel,
       maxSpice: filters.maxSpiceLevel, maxEta: filters.maxEtaMinutes, more: false,
     };
-    next = { remaining, pages: found.pagination.totalPages, info };
+    next = { remaining, decision, pages: found.pagination.totalPages, info };
   }
   const items = next.remaining.splice(0, 6);
   const revision = randomUUID();
   const info = { ...next.info, more: next.remaining.length > 0 || filters.page < next.pages };
-  emit({ type: "reply", code: "MATCHES", text: previous
+  emit({ type: "reply", code: "MATCHES", decision: next.decision, text: previous
     ? "Here are more eligible options. Use the numbers on this page." : recommend(items[0]!, filters, info) });
   emit({ type: "choices", revision, items, swap: false, info });
   return { revision, items, filters, next };

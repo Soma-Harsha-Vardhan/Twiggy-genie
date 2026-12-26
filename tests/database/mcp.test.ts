@@ -366,3 +366,29 @@ scenario("simultaneous MCP placements consume one approval once", async () => {
   const history = await fetch(base + "/api/orders", { headers: { Authorization: "Bearer " + token } });
   assert.equal((await history.json()).pagination.total, 1);
 });
+
+scenario("optional savings are scoped to owner and version, with just one atomic application", async () => {
+  async function readyCart() {
+    const a = await connect(await evaluate({ ...profile, city: "Pune", budget: 600 }));
+    await a.edit({ dishId: "D1001" });
+    await a.edit({ dishId: "D1006" });
+    return a;
+  }
+  const a = await readyCart(), b = await readyCart();
+  const original = await a.cart();
+  assert.ok(!("savings" in original));
+  const offer = await a.call("view_cart", { suggestSavings: true }, s.cartOutput);
+  assert.equal(offer.savings?.after, 456);
+  assert.deepEqual(await a.cart(), original);
+  const accept = { operation: "applySavings", savingsKey: offer.savings!.key };
+  await b.reject("add_to_cart", accept, "CART_CHANGED");
+  await a.reject("add_to_cart", { ...accept, dishId: "D1006" }, "INVALID_REQUEST");
+  assert.equal((await b.cart()).payable, 571);
+  const old = await a.preview();
+  const edits = await Promise.all([1, 2].map(() => a.client.callTool({ name: "add_to_cart", arguments: accept })));
+  assert.equal(edits.filter(e => !e.isError).length, 1);
+  const updated = await a.cart();
+  assert.equal(updated.payable, 456);
+  assert.equal(updated.cartVersion, original.cartVersion + 1);
+  await a.reject("place_order", { confirmationId: old.confirmationId }, "CART_CHANGED");
+});

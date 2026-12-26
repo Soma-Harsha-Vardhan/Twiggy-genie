@@ -1,3 +1,5 @@
+import { optimise } from "./savings.js";
+import { tokenDigest } from "../auth/credentials.js";
 import { isDeepStrictEqual } from "node:util";
 import { Prisma, type Dish, type UserProfile } from "../generated/prisma/client.js";
 import { HttpError } from "../http/middleware.js";
@@ -6,6 +8,8 @@ import { checkQuantity, constraints, quote, tighten, type Constraints, type Line
 type Tx = Prisma.TransactionClient;
 export type Change =
   | { kind: "view" | "clear" }
+  | { kind: "savings" }
+  | { kind: "applySavings"; key: string; proposedAdd?: { dishId: string; quantity: number; constraints?: Constraints | undefined } | undefined }
   | { kind: "remove"; dishId: string }
   | { kind: "add" | "set"; dishId: string; quantity: number; constraints?: Constraints | undefined }
   | { kind: "replace"; dishId: string; replacementDishId: string; quantity?: number | undefined;
@@ -73,12 +77,56 @@ export async function evaluateCart(tx: Tx, profile: UserProfile, cart: Basket, c
     FROM restaurants WHERE city = ${profile.city}::"City" OR id = ${dishes[0]?.restaurant_id ?? ""}
     ORDER BY id FOR SHARE`;
   const result = quote(profile, active, items, dishes, venues);
-  return { ...result, items, active, dishes };
+  return { ...result, items, active, dishes, venues };
 }
 
 export async function changeCart(tx: Tx, profile: UserProfile, change: Change, now: Date) {
   const cart = await readCart(tx, profile.userId);
-  const result = await evaluateCart(tx, profile, cart, change);
+  // An over-budget addition is quoted in memory only. Never save an invalid interim cart.
+  const requested = change.kind === "applySavings" && change.proposedAdd
+    ? { kind: "add" as const, ...change.proposedAdd } : change;
+  const result = await evaluateCart(tx, profile, cart, requested);
+  const blockedAdd = requested.kind === "add" && result.error?.code === "BUDGET_EXCEEDED";
+  if (change.kind === "savings" || change.kind === "applySavings" || blockedAdd) {
+    const { summary, venues, items, active } = result;
+    const unchanged = { ...summary, cartVersion: cart.version };
+    if ((!result.error || blockedAdd) && summary.restaurant) {
+      const menu = await tx.$queryRaw<Dish[]>`
+        SELECT id, restaurant_id, name, veg_type, jain_friendly, spice_level,
+               allergens::text[] AS allergens, price, prep_minutes, rating
+        FROM dishes WHERE restaurant_id = ${summary.restaurant.id} ORDER BY id FOR SHARE`;
+      const plan = optimise(items, menu);
+      if (plan) {
+        const chosen = menu.filter(d => plan.items.some(i => i.dishId === d.id));
+        const next = quote(profile, active, plan.items, chosen, venues);
+        if (!next.error && next.summary.payable < summary.payable &&
+          next.summary.delivery.etaMinutes <= summary.delivery.etaMinutes) {
+          const proposal = { before: summary.payable, after: next.summary.payable,
+            minutes: next.summary.delivery.etaMinutes, changes: plan.changes };
+          const key = tokenDigest(JSON.stringify([profile, cart.id, cart.version, unchanged, proposal, chosen,
+            requested.kind === "add" ? [requested.dishId, requested.quantity] : null]));
+          if (change.kind === "add" && result.error) {
+            const { status, code, message, details, action } = result.error;
+            throw new HttpError(status, code, message, { ...details, cartVersion: cart.version,
+              savings: { ...proposal, key } }, action);
+          }
+          if (change.kind === "savings") {
+            return { ...result, cart, summary: { ...unchanged, savings: { ...proposal, key } } };
+          }
+          if (change.kind === "applySavings" && change.key === key) {
+            const cartVersion = await saveCart(tx, cart, plan.items, active, now);
+            return { ...next, items: plan.items, active, dishes: chosen, venues, cart,
+              summary: { ...next.summary, cartVersion } };
+          }
+        }
+      }
+    }
+    if (change.kind === "add" && result.error) throw result.error;
+    if (change.kind === "applySavings") {
+      throw new HttpError(409, "CART_CHANGED", "The savings offer changed. Check your cart for a fresh offer.");
+    }
+    return { ...result, cart, summary: unchanged };
+  }
   if (result.error && !["view", "remove", "clear"].includes(change.kind)) throw result.error;
   const cartVersion = await saveCart(tx, cart, result.items, result.active, now);
   return { ...result, cart, summary: { ...result.summary, cartVersion } };

@@ -3,6 +3,7 @@ import {
   coordinatesSchema, profileSchema, rating, spiceLevel,
   type Dish, type Menu, type Restaurant,
 } from "../catalogue.js";
+import { frontier, stages, type Decision, type Option } from "./decisions.js";
 import { checkDish } from "../policy.js";
 import { estimateEtaMinutes, resolveDestination } from "./delivery.js";
 import { calculatePrice, fitsBudget, priceFilters } from "./pricing.js";
@@ -71,7 +72,7 @@ function sortMatches(groups: RestaurantMatch[], sortBy: SortBy) {
 export type EmptyReason = "VENUE" | "CLOSED" | "CUISINE" | "DISH" | "DIET" | "ALLERGEN" | "BUDGET" | "ETA" | "COMBINATION";
 
 export function searchMenu(menu: Menu, input: SearchProfile, constraints: SearchFilters = {}, sortBy?: SortBy,
-  onEmpty?: (reason: EmptyReason) => void) {
+  onEmpty?: (reason: EmptyReason) => void, onDecision?: (decision: Decision) => void) {
   const profile = searchProfileSchema.parse(input);
   const filters = searchFiltersSchema.parse(constraints);
   const destination = resolveDestination(menu.restaurants, profile.city, profile.coordinates);
@@ -80,6 +81,11 @@ export function searchMenu(menu: Menu, input: SearchProfile, constraints: Search
     allergens: [...profile.allergens, ...(filters.excludeAllergens ?? [])],
   };
 
+  const counts = { city: 0, open: 0, target: 0, diet: 0, exclusions: 0, spice: 0, price: 0, time: 0 };
+  const local = new Map(menu.restaurants.filter(r => r.city === profile.city).map(r => [r.id, r]));
+  const near: Option[] = [];
+  const cap = Math.min(profile.budget ?? Infinity, filters.maxPrice ?? Infinity,
+    filters.priceBelow === undefined ? Infinity : filters.priceBelow - 1);
   const open = new Map<string, Restaurant>();
   for (const restaurant of menu.restaurants) {
     if (restaurant.is_open && restaurant.city === profile.city && matchesRestaurant(restaurant, filters)) {
@@ -87,28 +93,61 @@ export function searchMenu(menu: Menu, input: SearchProfile, constraints: Search
     }
   }
 
+  // For each restaurant record the first filter that leaves it with no dishes.
+  const progress = new Map<string, number>();
+  function reached(id: string, step: number) {
+    if (onDecision && step > (progress.get(id) ?? 0)) progress.set(id, step);
+  }
   const matches = new Map<string, RestaurantMatch>();
   let withinBudget = false;
   let withinTime = false;
   let candidates = 0;
   for (const dish of menu.dishes) {
+    const venue = local.get(dish.restaurant_id);
+    if (!venue) continue;
+    counts.city++;
+    if (!venue.is_open) continue;
+    counts.open++;
+    reached(venue.id, 1);
     const restaurant = open.get(dish.restaurant_id);
-    if (!restaurant || !checkDish(dish, restrictions).allowed) continue;
+    if (!restaurant) continue;
+    reached(venue.id, 2);
     if (filters.dishName && !dish.name.toLowerCase().includes(filters.dishName.toLowerCase())) continue;
     if (dish.rating < (filters.minDishRating ?? 0)) continue;
     if (filters.jainFriendly !== undefined && dish.jain_friendly !== filters.jainFriendly) continue;
+    counts.target++;
+    reached(venue.id, 3);
+    if (!checkDish(dish, { diet: profile.diet, allergens: [] }).allowed) continue;
+    counts.diet++;
+    reached(venue.id, 4);
+    if (!checkDish(dish, restrictions).allowed) continue;
+    counts.exclusions++;
+    reached(venue.id, 5);
     if (dish.spice_level < (filters.minSpiceLevel ?? 0)) continue;
     if (dish.spice_level > (filters.maxSpiceLevel ?? 5)) continue;
 
+    counts.spice++;
+    reached(venue.id, 6);
     const totalPrice = calculatePrice(dish, filters.quantity);
     const affordable = fitsBudget(totalPrice, profile.budget, filters);
-    if (!affordable && !onEmpty) continue;
+    if (affordable) { counts.price++; reached(venue.id, 7); }
+    if (!affordable && !onEmpty && !onDecision) continue;
     const etaMinutes = estimateEtaMinutes(dish, restaurant, destination.point);
     const onTime = filters.maxEtaMinutes === undefined || etaMinutes <= filters.maxEtaMinutes;
     candidates++;
     withinBudget ||= affordable;
     withinTime ||= onTime;
-    if (!affordable || !onTime) continue;
+    if (!affordable || !onTime) {
+      // Only the request's upper price and time limits are negotiable.
+      if (onDecision && totalPrice <= (profile.budget ?? Infinity) && totalPrice >= (filters.minPrice ?? 0)) {
+        near.push({ name: dish.name, restaurant: restaurant.name, price: totalPrice, minutes: etaMinutes,
+          rating: dish.rating, spice: dish.spice_level, extraRupees: Math.max(0, totalPrice - cap),
+          extraMinutes: Math.max(0, etaMinutes - (filters.maxEtaMinutes ?? Infinity)) });
+      }
+      continue;
+    }
+    counts.time++;
+    reached(venue.id, 8);
 
     // Create a group only after this one dish has passed every check.
     const { id, name, city, cuisine, rating, is_open } = restaurant;
@@ -128,6 +167,8 @@ export function searchMenu(menu: Menu, input: SearchProfile, constraints: Search
     else if (withinBudget && !withinTime) onEmpty("ETA");
     else onEmpty("COMBINATION");
   }
+  onDecision?.({ counts, tradeoffs: restaurants.length ? [] : frontier(near),
+    venues: [...local.values()].map(r => ({ name: r.name, outcome: stages[progress.get(r.id) ?? 0]! })) });
   if (sortBy) sortMatches(restaurants, sortBy);
   return { locationSource: destination.source, restaurants };
 }

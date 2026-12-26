@@ -30,7 +30,7 @@ export function chatRoutes(auth: AuthService, origins: string[], planner = new P
     if (!request.success || Object.keys(req.query).length) {
       const state = sessions.get(key)?.state;
       state?.checkout.discard();
-      if (state) state.list = undefined;
+      if (state) state.list = state.offer = state.decision = undefined;
       throw new HttpError(400, "INVALID_REQUEST", "Invalid chat action");
     }
     const { action } = request.data;
@@ -85,7 +85,7 @@ export function chatRoutes(auth: AuthService, origins: string[], planner = new P
     } catch (error) {
       if (!watch) {
         state.checkout.discard();
-        if (action.kind !== "sync") state.list = undefined;
+        if (action.kind !== "sync") state.list = state.offer = state.decision = undefined;
         emit({ type: "review", review: null });
       }
       const failure = error instanceof Rejection ? error : new Rejection("UNAVAILABLE",
@@ -96,7 +96,7 @@ export function chatRoutes(auth: AuthService, origins: string[], planner = new P
         entry.busy = false;
         if (signal.aborted) {
           state.checkout.discard();
-          if (action.kind !== "sync") state.list = undefined;
+          if (action.kind !== "sync") state.list = state.offer = state.decision = undefined;
         }
       }
       emit({ type: "done", clearChoices: !watch && !state.list });

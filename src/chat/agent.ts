@@ -1,7 +1,8 @@
+import { Rejection } from "./client.js";
 import { randomUUID } from "node:crypto";
 import { tighten } from "../commerce/rules.js";
 import { Checkout } from "./checkout.js";
-import type { Action, Call, Cart, Choice, Emit } from "./contracts.js";
+import type { Action, Call, Cart, Choice, Emit, Receipt } from "./contracts.js";
 import { limits, plan, refinesSearch, type Filters, type Plan } from "./plan.js";
 import { recommendations, type List, type Preferences } from "./recommend.js";
 
@@ -9,6 +10,8 @@ type Edit = Extract<Plan, { kind: "set" | "remove" | "swap" }>;
 
 export class Conversation {
   constructor(private readonly profile: Preferences) {}
+  decision: { receipt: Receipt; filters: Filters } | undefined;
+  offer: { revision: string; key: string; proposedAdd?: Record<string, unknown> } | undefined;
   readonly checkout = new Checkout();
   list: List | undefined;
   alternative: Filters | undefined;
@@ -44,6 +47,10 @@ export class Conversation {
       if (!input.cartOnly && this.lastOrder) emit({ type: "order", order: await call("track_order", { orderId: this.lastOrder }) });
       return;
     }
+    const offer = this.offer;
+    const context = this.decision;
+    this.offer = undefined;
+    this.decision = undefined;
     emit({ type: "review", review: null });
     const question = this.question;
     const choosingMenu = this.choosingMenu;
@@ -65,7 +72,74 @@ export class Conversation {
     const intent = input.kind === "message" ? planned ?? plan(input.text) : input;
     const alternative = this.alternative;
     this.alternative = undefined;
+    const discover = async (filters: Filters, previous?: List) => {
+      this.list = undefined;
+      this.list = await recommendations(filters, this.profile, call, event => {
+        if (event.type === "reply") {
+          if (event.decision) this.decision = { receipt: event.decision, filters };
+          const { dishName, cuisine, restaurantName, ...rest } = filters;
+          if (event.code === "NO_MATCH" && (dishName || cuisine || restaurantName)) {
+            this.alternative = { ...rest, page: 1 };
+            return emit({ ...event, alternatives: true });
+          }
+        }
+        emit(event);
+      }, previous);
+    };
     switch (intent.kind) {
+      case "why": {
+        if (!context) return ask("Search first so I can explain the result.");
+        this.decision = context;
+        const { counts } = context.receipt;
+        const pick = this.list?.items[0];
+        const ranking = { fastestDelivery: "delivery time", lowestPrice: "price", highestRating: "rating" };
+        return reply(counts.time + " of " + counts.city + " city dishes met every filter. " +
+          (pick ? "I ranked by " + ranking[this.list!.filters.sortBy ?? "fastestDelivery"] +
+            ". " + pick.name + " costs ₹" + pick.totalPrice + " and takes about " + pick.etaMinutes + " minutes." :
+            "See the decision receipt for where the options ran out."), "EXPLAINED");
+      }
+      case "adjust":
+      case "whatIf": {
+        if (!context || (intent.kind === "adjust" && context.receipt.revision !== intent.revision)) {
+          return ask("Please run a fresh search before changing a limit.");
+        }
+        const { receipt, filters } = context;
+        const option = intent.kind === "adjust" ? receipt.tradeoffs[intent.index] : undefined;
+        if (intent.kind === "adjust" && !option) return ask("Which search should I change?");
+        const extra = option?.extraRupees ?? (intent.kind === "whatIf" && intent.field === "money" ? intent.amount : 0);
+        const later = option?.extraMinutes ?? (intent.kind === "whatIf" && intent.field === "time" ? intent.amount : 0);
+        if ((extra && !receipt.canRaise) || (later && receipt.minutes === undefined)) {
+          this.decision = context;
+          return reply(extra ? "Your profile budget is already the limit." : "This search has no time limit.");
+        }
+        const updated = { ...filters, page: 1 };
+        if (extra) {
+          delete updated.priceBelow;
+          updated.maxPrice = Math.min(this.profile.budget, receipt.cap + extra);
+        }
+        if (later) updated.maxEtaMinutes = receipt.minutes! + later;
+        return discover(updated);
+      }
+      case "savings": {
+        this.list = undefined;
+        const { savings, ...current } = await call("view_cart", { suggestSavings: true });
+        emit({ type: "cart", cart: current });
+        if (!savings) return reply(!current.items.length ? "Add an item first." :
+          !current.safety.allowed ? current.safety.message ?? "Check your cart first." :
+          "No cheaper matching listings with the same spice and dietary labels would keep your delivery on time.");
+        const { key, ...details } = savings;
+        const revision = randomUUID();
+        this.offer = { revision, key };
+        return emit({ type: "reply", code: "SAVINGS", text: "You could save ₹" + (savings.before - savings.after) +
+          " at " + current.restaurant!.name + ". Your cart is unchanged.",
+          offer: { ...details, revision, version: current.cartVersion } });
+      }
+      case "applySavings": {
+        if (!offer || offer.revision !== intent.revision) return reply("Check for fresh savings first.", "CART_CHANGED");
+        const updated = await call("add_to_cart", { operation: "applySavings", savingsKey: offer.key, proposedAdd: offer.proposedAdd });
+        emit({ type: "cart", cart: updated });
+        return reply("Savings applied. Total ₹" + updated.payable + ". Review your updated cart before checkout.", "UPDATED");
+      }
       case "decline": this.list = undefined; return reply("Theek hai. Nothing placed. Your cart is unchanged.", "DECLINED");
       case "ask": this.list = undefined; return ask(intent.question);
       case "review": return this.checkout.preview(call, emit);
@@ -81,30 +155,18 @@ export class Conversation {
       }
       case "alternatives":
         if (!alternative) return ask("Which dish or cuisine should I look for?");
-        this.list = await recommendations(alternative, this.profile, call, emit);
-        return;
+        return discover(alternative);
       case "search": {
         const filters = refine(this.list, intent.filters, input.kind === "message" ? input.text : "");
         if ((filters.minSpiceLevel ?? 0) > (filters.maxSpiceLevel ?? 5)) return ask("Should I search for mild or spicy options?");
         if (requested && filters.quantity === 1) filters.quantity = requested;
-        this.list = undefined;
-        // Only broaden the named target after the user explicitly requests other options.
-        this.list = await recommendations(filters, this.profile, call, event => {
-          const { dishName, cuisine, restaurantName, ...rest } = filters;
-          if (event.type === "reply" && event.code === "NO_MATCH" && (dishName || cuisine || restaurantName)) {
-            this.alternative = { ...rest, page: 1 };
-            return emit({ ...event, alternatives: true });
-          }
-          emit(event);
-        });
-        return;
+        return discover(filters);
       }
       case "more": {
         const list = this.list;
         if (!list?.next || ("revision" in intent && list.revision !== intent.revision) ||
           (!list.next.remaining.length && list.filters.page >= list.next.pages)) return ask("Which new dish should I find?");
-        this.list = await recommendations(list.filters, this.profile, call, emit, list);
-        return;
+        return discover(list.filters, list);
       }
       case "menu":
       case "select": {
@@ -136,7 +198,20 @@ export class Conversation {
           }
           return mutate({ operation: "replace", dishId: list.replace.dishId, replacementDishId: item.id });
         }
-        return mutate({ dishId: item.id, quantity: item.quantity, constraints: limits(list.filters) });
+        const proposedAdd = { dishId: item.id, quantity: item.quantity, constraints: limits(list.filters) };
+        try {
+          return await mutate(proposedAdd);
+        } catch (error) {
+          if (!(error instanceof Rejection && error.code === "BUDGET_EXCEEDED" && error.suggestion)) throw error;
+          this.list = undefined;
+          const { savings: { key, ...details }, version } = error.suggestion;
+          const revision = randomUUID();
+          this.offer = { revision, key, proposedAdd };
+          return emit({ type: "reply", code: error.code,
+            text: "Adding " + item.quantity + " × " + item.name + " at " + item.restaurant +
+              " would exceed your limit. Your cart is unchanged. Add it with these savings instead?",
+            offer: { ...details, revision, version, includesAddition: true } });
+        }
       }
       case "remove":
       case "set":
