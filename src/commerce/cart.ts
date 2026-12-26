@@ -7,6 +7,8 @@ import { checkQuantity, constraints, quote, tighten, type Constraints, type Line
 
 type Tx = Prisma.TransactionClient;
 export type Change =
+  | { kind: "group"; lines: (Line & {price:number})[]; constraints: Constraints;
+      profiles: Pick<UserProfile,"city"|"diet"|"allergens"|"budget">[]; ids: string[] }
   | { kind: "view" | "clear" }
   | { kind: "savings" }
   | { kind: "applySavings"; key: string; proposedAdd?: { dishId: string; quantity: number; constraints?: Constraints | undefined } | undefined }
@@ -26,6 +28,10 @@ export async function readCart(tx: Tx, userId: string) {
 export type Basket = Awaited<ReturnType<typeof readCart>>;
 
 function edit(items: Line[], change: Change): Line[] {
+  if (change.kind === "group") {
+    if (items.length) throw new HttpError(409, "CART_NOT_EMPTY", "Finish or clear your own cart before importing.");
+    return change.lines.map(({dishId,quantity}) => ({dishId,quantity}));
+  }
   if (change.kind === "clear") return [];
   if (!("dishId" in change)) return items;
   const quantities = new Map(items.map((line) => [line.dishId, line.quantity]));
@@ -76,6 +82,19 @@ export async function evaluateCart(tx: Tx, profile: UserProfile, cart: Basket, c
     SELECT id, name, city, lat, lng, is_open
     FROM restaurants WHERE city = ${profile.city}::"City" OR id = ${dishes[0]?.restaurant_id ?? ""}
     ORDER BY id FOR SHARE`;
+  if (change.kind === "group") {
+    const members = await tx.$queryRaw<UserProfile[]>`
+      SELECT "userId", city, diet, allergens::text[] AS allergens, budget FROM user_profiles
+      WHERE "userId"::text IN (${Prisma.join(change.ids)}) ORDER BY "userId" FOR SHARE`;
+    if (change.ids.some((id, i) => {
+      const current = members.find(m => m.userId === id);
+      const snapshot = change.profiles[i]!;
+      return !current || current.city !== snapshot.city || current.budget !== snapshot.budget ||
+        current.diet !== snapshot.diet || !isDeepStrictEqual(current.allergens, snapshot.allergens);
+    }) || change.lines.some(line => dishes.find(d => d.id === line.dishId)?.price !== line.price)) {
+      throw new HttpError(409, "GROUP_CHANGED", "A profile or price changed. Refresh and select again.");
+    }
+  }
   const result = quote(profile, active, items, dishes, venues);
   return { ...result, items, active, dishes, venues };
 }

@@ -51,7 +51,7 @@ export function authenticate(auth: AuthService, mode: "required" | "optional" | 
 }
 
 // Per-process fixed windows. Reset the whole map so inactive IPs do not accumulate.
-function rateLimit(maximum: number): RequestHandler {
+export function rateLimit(maximum: number): RequestHandler {
   const attempts = new Map<string, number>();
   let reset = Date.now() + 60_000;
   return (req, res, next) => {

@@ -2,18 +2,29 @@ import { DecisionPanel, SavingsPanel } from "./decisions.js";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Action, Cart, Event, Order, Review } from "../src/chat/contracts.js";
-import { api, stream, type User } from "./api.js";
+import { isTrial, api, stream, type User } from "./api.js";
 import { Account, Logo } from "./account.js";
 import { Basket, Quote } from "./cards.js";
 import { Results } from "./results.js";
-import { Activity, Budget, PlanDetails, type Planning, type Trace } from "./activity.js";
+import { Activity, Budget, type Planning, type Trace } from "./activity.js";
 import { cartUpdates } from "./cart-sync.js";
 import { Tracking } from "./tracking.js";
 import { latestOrder } from "./timeline.js";
+import { Dining } from "./dining.js";
+import { Evals } from "./evals.js";
+import { Orders } from "./orders.js";
+import { Icon, pages, type Page } from "./icons.js";
+import { Plate } from "./plate.js";
 import "./style.css";
+import "./studio.css";
 
-type Message = Extract<Event, { type: "choices" | "menu" | "reply" }> | { type: "user"; text: string; plan?: Planning };
-const examples = ["Spicy under ₹300 in 30 minutes, no peanuts", "Chinese food, no soy", "Mujhe dosa chahiye"];
+type Message = Extract<Event, { type: "choices" | "menu" | "reply" }> | { type: "user"; text: string };
+const examples: [string, string][] = [
+  ["In a hurry", "Spicy under ₹300 in 30 minutes, no peanuts"],
+  ["Best value", "I’m craving an affordable dosa under ₹300"],
+  ["Try Hinglish", "Mujhe kuch teekha aur sasta khana chahiye"],
+  ["A little different", "Chinese food, no soy"]
+];
 
 function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<boolean>; onUser: (user: User | null) => void }) {
   // This tab identifier is public. Only the matching authenticated session can resume it.
@@ -22,12 +33,19 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     sessionStorage.setItem("thread", id);
     return id;
   });
+  const [page,setPage]=useState<Page>(location.hash.startsWith("#join=")?"Groups":"Genie");
+  const [preferAI,setPreferAI]=useState(true);
+  function imported(){
+    setReview(null);setActiveList("");
+    if(page==="Groups"){setPage("Genie");setMobile(window.innerWidth<=800)}
+    void send({kind:"sync",cartOnly:true}, true);
+  }
   const [messages, setMessages] = useState<Message[]>([]);
   const [cart, setCart] = useState<Cart>();
   const [review, setReview] = useState<Review | null>(null);
   const [order, setOrder] = useState<Order>();
   const [trace, setTrace] = useState<Trace[]>([]);
-  const planning = messages.filter(m => m.type === "user").at(-1)?.plan;
+  const [planning,setPlanning] = useState<Planning>();
   const [background, setBackground] = useState(0);
   const [visible, setVisible] = useState(!document.hidden);
   const version = useRef(-1);
@@ -48,10 +66,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     switch (event.type) {
       case "start": setExternal(event.provider === "router"); break;
       case "planning":
-        setMessages(old => {
-          const message = old.filter(m => m.type === "user").at(-1);
-          return old.map(m => m === message ? { ...m, plan: event.receipt } : m);
-        });
+        setPlanning(event.receipt);
         break;
       case "tool": {
         if (automatic) {
@@ -87,8 +102,9 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     active.current = controller;
     setBusy(true);
     setError("");
-    if (action.kind !== "sync") { setReview(null); setMobile(false); }
+    if (action.kind !== "sync") { setPlanning(undefined);setTrace([]);setPage("Genie"); setReview(null); setMobile(false); }
     if (action.kind === "message") {
+      if(preferAI) action={...action,preferAI:true};
       const sensitive = /bearer|password|confirmationId|[A-Za-z0-9_-]{43}/i.test(action.text)
         || (user.profile.address && action.text.includes(user.profile.address));
       append({ type: "user", text: sensitive ? "Private message hidden" : action.text });
@@ -121,6 +137,10 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
   }, []);
   useEffect(() => {
     if (!visible) return;
+    if(isTrial()){
+      void send({kind:"sync",cartOnly:version.current>=0},true);
+      return;
+    }
     const subscription = cartUpdates(() => new EventSource("/api/cart/events"),
       () => version.current, () => Boolean(active.current),
       () => void send({ kind: "sync", cartOnly: version.current >= 0 }, true));
@@ -130,16 +150,18 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
   useEffect(() => {
     const last = messages.at(-1);
     const feed = end.current?.closest(".feed");
-    if (!feed) return;
+    if (!feed || page!=="Genie") return;
+    if(order&&!review&&messages.length===0){feed.querySelector(".tracking")?.scrollIntoView();return}
     const target = review ? feed.querySelector(".quote") : last?.type === "choices"
       ? Array.from(feed.querySelectorAll(".options")).at(-1)?.previousElementSibling
       : last?.type === "reply" && last.code === "PLACED" ? feed.querySelector(".tracking") : null;
-    if (last?.type === "reply" && (last.offer || last.decision)) {
+    if (review && target) target.scrollIntoView({ block:"start" });
+    else if (last?.type === "reply" && (last.offer || last.decision)) {
       Array.from(feed.querySelectorAll(".bubble")).at(-1)?.scrollIntoView({ block: "start" });
     } else if (target) target.scrollIntoView({ block: "start" });
     else if (last && order) Array.from(feed.querySelectorAll(".bubble")).at(-1)?.scrollIntoView({ block: "nearest" });
     else end.current?.scrollIntoView({ block: "end" });
-  }, [messages, review, order?.orderId]);
+  }, [messages, review, order?.orderId,page]);
   useEffect(() => {
     if (!review) return;
     const timer = setTimeout(() => { setReview(null); setError("Review expired. Request a fresh one."); },
@@ -171,20 +193,26 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
 
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   return <main className="workspace">
-    <header><Logo/><div className="actions">
-      <small className="badge">Simulation</small>
-      <button className="location" onClick={() => profile.current?.showModal()}>{user.profile.city} ⌄</button>
-      <button className="avatar" title="Profile and sign out" aria-label="Edit profile" onClick={() => profile.current?.showModal()}>{user.name[0]?.toUpperCase()}</button>
+    <header><Logo/><nav aria-label="Main">{pages.map(item=><button key={item} aria-current={page===item?"page":undefined} onClick={()=>{setPage(item);setMobile(false)}}><Icon name={item}/>{item}</button>)}</nav><div className="actions">
+
+      <button className="location" onClick={() => profile.current?.showModal()}><Icon name="Pin"/>{user.profile.city} ⌄</button>
+      <button className="avatar" title="Profile and sign out" aria-label="Edit profile" onClick={() => profile.current?.showModal()}>{user.accountType==="evaluation"?"G":user.name[0]?.toUpperCase()}</button>
         <button className="mobile" aria-controls="basket" aria-expanded={mobile} onClick={() => setMobile(!mobile)}>Cart ({count})</button>
     </div></header>
-    <div className="layout">
-      <section className="chat">
+    <div className={"layout"+(page==="Evals"?" report":"")}>
+      {page==="Evals"&&<Evals/>}
+      {page==="Orders"&&<Orders user={user} track={orderId=>{setOrder(undefined);void send({kind:"track",orderId})}}/>}
+      {(page==="Browse"||page==="Groups")&&<Dining groups={page==="Groups"} user={user} full={count>0} imported={imported}/>}
+      <section className="chat" hidden={page!=="Genie"}>
         <div className="feed" aria-live="polite">
-          <div className="greeting"><span className="spark">✦</span>
-            <h1>What's cooking, <i>{user.name.split(" ")[0]}?</i></h1>
-            <p>Tell me what you’re craving. I’ll check your diet, budget and delivery time.</p>
-            <div className="chips">{examples.map(text => <button key={text} disabled={busy} onClick={() => send({ kind: "message", text })}>{text}</button>)}</div>
-          </div>
+          {!messages.length&&!order&&!review&&<div className="greeting">
+            <div className="hero"><div><div className="eyebrow">Your table in {user.profile.city}</div>
+            <h1>What's cooking{user.accountType==="evaluation"?"":","}<br/><i>{user.accountType==="evaluation"?"today":user.name.split(" ")[0]}?</i></h1>
+            <p>Tell me what you’re craving. I’ll check the menu, price and delivery time.</p></div>
+            <Plate/></div>
+            <div className="row"><h3>Start with a craving</h3><button onClick={()=>setPage("Browse")}>Browse menus →</button></div>
+            <div className="prompts">{examples.map(([title,text]) => <button key={title} disabled={busy} onClick={() => send({ kind: "message", text })}><b>{title} ↗</b>{text}</button>)}</div>
+          </div>}
           <fieldset disabled={busy}>
             {messages.map((m, i) => {
               if (m.type === "choices") return <Results key={m.revision} {...m} active={activeList === m.revision} send={send}/>;
@@ -195,7 +223,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
                   active={i === messages.length - 1 || (i === messages.length - 2 && messages.at(-1)?.type === "choices")}/>}
                 {m.type === "reply" && m.offer && <SavingsPanel data={m.offer} send={send}
                   active={i === messages.length - 1 && cart?.cartVersion === m.offer.version}/>}
-                {m.type === "user" && m.plan && <PlanDetails plan={m.plan}/>}
+
                 {m.type === "reply" && m.alternatives && i === messages.length - 1 &&
                   <div className="chips"><button onClick={() => send({ kind: "message", text: "Show alternatives" })}>
                     Try other dishes and restaurants with the same limits</button></div>}
@@ -217,17 +245,17 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
             {busy ? <button type="button" className="primary" onClick={() => active.current?.abort()}>Stop</button> :
               <button className="primary" disabled={!draft.trim()} aria-label="Send message">↑</button>}
           </form>
-          <small>{external ? "Gemini or Groq may process limited food preferences · Simulated orders" :
-            "English & Hinglish · Simulated orders only"}</small>
+          <div className="caption">{external&&<button title="Prefer AI for eligible food searches or use automatic routing for complex requests" aria-pressed={preferAI} onClick={()=>setPreferAI(!preferAI)}>{preferAI?"Prefer AI":"Auto routing"}</button>}
+            <small>{external?"Gemini or Groq may process limited food preferences · ":"English & Hinglish · "}Simulated orders</small></div>
         </div>
       </section>
-      <aside id="basket" aria-label="Shopping cart" className={mobile ? "open" : ""} onKeyDown={e => {
+      <aside hidden={page==="Evals"&&!mobile} id="basket" aria-label="Shopping cart" className={mobile ? "open" : ""} onKeyDown={e => {
         if (e.key === "Escape" && mobile) {
           setMobile(false);
           document.querySelector<HTMLButtonElement>('[aria-controls="basket"]')?.focus();
         }
       }}>
-        <div className="row"><h2>Your cart <span>{count}</span></h2><button className="mobile" onClick={() => setMobile(false)}>Close</button></div>
+        <div className="row"><h2><Icon name="Bag"/> Your cart <span>{count}</span></h2><button className="mobile" onClick={() => setMobile(false)}>Close</button></div>
         <p className="restrictions">{user.profile.diet} · {user.profile.allergens.length ? "No " + user.profile.allergens.join(", ") : "No exclusions"}</p>
         <fieldset disabled={busy}><Basket cart={cart} send={send}/></fieldset>
         <div className="balance">
@@ -252,9 +280,9 @@ function App() {
   const [user, setUser] = useState<User | null>();
   const changes = useRef<BroadcastChannel | null>(null);
   function update(next: User | null) {
-    if (!next) sessionStorage.removeItem("thread");
+    if (!next||user?.id!==next.id)sessionStorage.removeItem("thread");
     setUser(next);
-    changes.current?.postMessage("account");
+    if(!isTrial())changes.current?.postMessage("account");
   }
   async function refresh() {
     try {
@@ -266,7 +294,7 @@ function App() {
   useEffect(() => {
     const channel = new BroadcastChannel("twiggy-updates");
     changes.current = channel;
-    channel.onmessage = e => { if (e.data === "account") void refresh(); };
+    channel.onmessage = e => { if (!isTrial()&&e.data === "account") void refresh(); };
     void refresh();
     return () => { channel.close(); changes.current = null; };
   }, []);

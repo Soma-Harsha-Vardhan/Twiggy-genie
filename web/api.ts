@@ -2,21 +2,57 @@ import type { Action, Event } from "../src/chat/contracts.js";
 import type { Identity } from "../src/auth/service.js";
 export type User = Identity["user"];
 
+// Trial credentials never enter URLs, persistent storage or cross-tab messages.
+let trial = "";
+export const isTrial = () => Boolean(trial);
+function headers(): Record<string, string> {
+  return {
+    "Content-Type": "application/json",
+    "X-Genie-CSRF": "1",
+    ...(trial ? { Authorization: "Bearer " + trial } : {}),
+  };
+}
+export async function tryDemo(profile: object) {
+  const response = await fetch("/api/eval/token", {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify(profile),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error("Demo unavailable. Check preferences and retry.");
+  trial = (await response.json()).token;
+  try {
+    return await api<User>("auth/me");
+  } catch (error) {
+    trial = "";
+    throw error;
+  }
+}
 export async function api<T>(path: string, body?: object, method = body ? "POST" : "GET"): Promise<T> {
   const res = await fetch("/api/" + path, {
-    method, headers: { "Content-Type": "application/json", "X-Genie-CSRF": "1" },
-    body: body ? JSON.stringify(body) : null, signal: AbortSignal.timeout(15000),
+    method,
+    headers: headers(),
+    body: body ? JSON.stringify(body) : null,
+    signal: AbortSignal.timeout(15000),
   });
+  if (path === "auth/logout" && res.ok) trial = "";
   if (res.status === 204) return undefined as T;
   const value = await res.json();
   if (!res.ok) throw new Error(value.error?.message || "Request failed");
   return value.data;
 }
 
-export async function stream(conversation: string, action: Action, signal: AbortSignal, receive: (e: Event) => void) {
+export async function stream(
+  conversation: string,
+  action: Action,
+  signal: AbortSignal,
+  receive: (e: Event) => void,
+) {
   const res = await fetch("/api/chat", {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Genie-CSRF": "1" },
-    body: JSON.stringify({ conversation, action }), signal: AbortSignal.any([signal, AbortSignal.timeout(32000)]),
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ conversation, action }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(32000)]),
   });
   if (!res.ok || !res.body) throw new Error("Chat unavailable");
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

@@ -28,19 +28,20 @@ export type Task = { words: string; dish: string; followUp: boolean };
 type Search = Extract<Plan, { kind: "search" }>;
 
 // Reconstruct from a closed vocabulary. Never forward the original message, profile or history.
-export function minimize(raw: string, local: Plan, followUp: boolean): Task | undefined {
+export function minimize(raw: string, local: Plan, followUp: boolean, preferAI = false): Task | undefined {
   if (local.kind !== "search" || local.filters.restaurantName || raw.length > 240) return;
   const text = normalize(raw).replace(/\b(dosa|idli|biryani|samosa)s\b/g, "$1");
   if (/[^a-z0-9₹ ,.-]|\d{5}|\b(cancel|approve|confirm|checkout|address|allerg\w*|not|never|mat|nahi|yes|or)\b/.test(text)) return;
   const f = local.filters;
   const combined = [f.priceBelow ?? f.maxPrice, f.maxEtaMinutes, f.minSpiceLevel ?? f.maxSpiceLevel,
     f.excludeAllergens?.length, f.diet, f.quantity > 1 || undefined].filter(Boolean).length >= 3;
-  if (!combined && !complexity.test(text)) return;
+  if (!preferAI && !combined && !complexity.test(text)) return;
   // Known restrictions have already been parsed by the deterministic planner.
   const words = text.replace(/\b(?:no|without|avoid|bina) (?:peanuts?|tree nuts?|gluten|dairy|soy|eggs?|shellfish|moongfali)(?: ke)?\b/g, " ")
     .replace(/\b(veg|vegetarian|jain|nonveg|eggetarian|under|below|within|up to|less than|at most|minutes?|mins?|rupees|se kam|ke andar|tak|in|one|two|three|four|five|hundred|thirty|do|ek|teen|sau)\b/g, " ")
     .replace(/[₹,\d-]/g, " ").trim().split(/\s+/);
   if (words.length > 32 || words.some(word => !language.has(word) && !food.has(word))) return;
+  if (!words.join("").length) return;
   const dish = words.filter(word => food.has(word)).join(" ");
   // Avoid treating two different food targets as one editable name.
   if (dish.length > 64 || (dish && !words.join(" ").includes(dish))) return;

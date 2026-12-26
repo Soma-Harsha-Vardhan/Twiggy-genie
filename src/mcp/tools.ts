@@ -58,7 +58,7 @@ function change(input: z.infer<typeof schema.editInput>): Change {
   throw new HttpError(400, "INVALID_REQUEST", "Supply only the fields needed for the requested cart operation.");
 }
 
-function venue({ id, name, city, cuisine, rating, is_open }: Pick<Restaurant,
+export function venue({ id, name, city, cuisine, rating, is_open }: Pick<Restaurant,
   "id" | "name" | "city" | "cuisine" | "rating" | "is_open">) {
   return { id, name, city, cuisine, rating, is_open };
 }

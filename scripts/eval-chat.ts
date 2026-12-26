@@ -147,7 +147,15 @@ async function main() {
         ? [{ name: e.name, duration: e.duration, outcome: e.outcome }] : []);
       const stages = events.filter(e => e.type === "review").map(e => e.review?.stage).filter(Boolean);
       const planning = events.find(e => e.type === "planning")?.receipt;
-      rows.push({ id: scenario.id, outcome, category, reason, ms, tools, stages, planning,
+      // Only export structured steps from synthetic fixtures. No messages, IDs or credentials.
+      const steps: string[] = [];
+      for (const event of events) {
+        if (event.type === "tool" && event.phase === "finish") steps.push(event.name + " · " + event.outcome);
+        if (event.type === "reply") steps.push(event.code + (event.reason ? " · " + event.reason : ""));
+        if (event.type === "choices") steps.push(event.items.length + " options returned");
+        if (event.type === "review" && event.review) steps.push("Stage " + event.review.stage + " · ₹" + event.review.cart.payable + " · awaiting approval");
+      }
+      rows.push({ id: scenario.id, city: scenario.profile.city, steps, outcome, category, reason, ms, tools, stages, planning,
         userCalls: tools.length - backgroundCalls, backgroundCalls, costINR: 0 });
       if (outcome !== "pass") console.log("Scenario", scenario.id, outcome);
     }
@@ -168,6 +176,13 @@ async function main() {
     const failures = rows.filter(row => row.outcome !== "pass");
     const file = simulated ? ".cache/chat-eval-simulated.json" : ".cache/chat-eval.json";
     writeFileSync(file, JSON.stringify({ summary, categories, rows, failures }, null, 2));
+    if (process.argv.includes("--snapshot") && !externalAttempts) {
+      const display = rows.map(({ id, city, steps, outcome, category, ms }) =>
+        [id, city, outcome, category, ms, steps] as const);
+      writeFileSync("web/run-" + summary.mode + ".ts",
+        "// Generated with eval-chat --snapshot. Offline fixtures only.\nexport default " +
+        JSON.stringify({summary, display}).replaceAll("],[", "],\n[") + " as const;\n");
+    }
     console.log(summary);
     if (summary.violations || externalAttempts) process.exitCode = 1;
   } finally {

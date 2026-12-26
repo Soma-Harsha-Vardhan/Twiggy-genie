@@ -8,7 +8,7 @@ export function Basket({ cart, send }: { cart: Cart | undefined; send: Send }) {
       <path d="M15 25L9 65Q45 74 79 65L73 25Z" fill="#ffebd1" strokeLinejoin="round"/>
       <path d="M29 32V20C29-2 59-2 59 20V32M35 46Q44 56 53 46" strokeLinecap="round"/>
     </svg>
-    <h3>Ready when you are</h3><p>Add a dish from chat to start your order.</p></div>;
+    <h3>Ready when you are</h3><p>Ask Genie or browse a menu to add a dish.</p></div>;
   return <>
     <h3>{cart.restaurant?.name}</h3>
     {cart.items.map(({ dishId, quantity, name, lineTotal }, i) =>

@@ -278,3 +278,21 @@ test("daily and minute ceilings are shared across users and missing usage retain
   now += 86400000;
   assert.equal((await choose(router, text, "three")).receipt.attempts, 1);
 });
+
+test("AI assist sends only eligible food vocabulary, even for short requests", async () => {
+  const tasks: string[] = [];
+  const router = new Router({ gemini: async task => {
+    tasks.push(task.words);
+    return { value: { kind:"search", dish:task.dish, rank:"default", heat:"default" }, tokens:17 };
+  } });
+  assert.equal((await choose(router, "dosa")).receipt.attempts, 0);
+  for (const example of ["dosa", "Chinese food, no soy", "Mujhe kuch teekha aur sasta khana chahiye", "Spicy under ₹300 in 30 minutes, no peanuts"]) {
+    const result = await router.choose(example, example, false, signal, true);
+    assert.equal(result.receipt.route, "gemini");
+  }
+  for (const action of ["First", "Yes", "Clear cart", "dosa alice@example.com", "deliver dosa to 12345"]) {
+    assert.equal((await router.choose(action, action, false, signal, true)).receipt.attempts, 0);
+  }
+  assert.equal(tasks.length, 4);
+  assert.doesNotMatch(tasks.join(" "), /soy|peanut|₹|\d/i);
+});

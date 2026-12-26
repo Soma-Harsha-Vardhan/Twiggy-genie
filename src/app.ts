@@ -1,3 +1,5 @@
+import { diningRoutes } from "./dining.js";
+import type { PrismaClient } from "./generated/prisma/client.js";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -14,6 +16,7 @@ import type { Router } from "./chat/router.js";
 import { resolve } from "node:path";
 
 interface AppOptions {
+  labDb?: PrismaClient | undefined;
   planner?: Router;
   commerce?: CommerceService;
   auth?: AuthService | null;
@@ -37,6 +40,7 @@ export function createApp(repository: MenuRepository, options: AppOptions = {}) 
   app.use(routes(repository, options.auth));
   if (options.auth) app.use("/api", accountRoutes(options.auth, origins));
   if (options.auth && options.commerce) {
+    app.use("/api/dining", diningRoutes(repository, options.auth, options.commerce, origins, options.labDb));
     app.use("/api", commerceRoutes(options.auth, options.commerce, origins));
     app.use("/api/chat", chatRoutes(options.auth, origins, options.planner));
   }

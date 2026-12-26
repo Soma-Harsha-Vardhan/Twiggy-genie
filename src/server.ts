@@ -15,7 +15,7 @@ function start() {
   const accounts = db ? { auth: new AuthService(db), commerce: new CommerceService(db) } : { auth: null };
   // Tests and evaluators construct the app independently and never inherit live adapters.
   const planner = new Router(adapters(process.env), quotas(process.env), Date.now, 3500, process.env.LLM_ENABLED === "true");
-  const app = createApp(repository, { corsOrigins, planner, ...accounts });
+  const app = createApp(repository, { corsOrigins, planner, labDb: db, ...accounts });
   async function disconnect() {
     try {
       await db?.$disconnect();

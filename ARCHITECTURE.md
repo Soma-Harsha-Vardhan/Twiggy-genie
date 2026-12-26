@@ -4,6 +4,15 @@
 
 Phase 7 adds a React browser app and `POST /api/chat` alongside the existing 28 REST endpoints and eight `/mcp` tools. Express serves everything on one port. Prisma ORM 7 manages PostgreSQL storage. The offline JSON repository supports public catalogue operations only.
 
+## Phase 9 · Browser, collaboration and evaluation
+
+- The demo tab exchanges a profile for a fresh evaluation credential via the existing evaluator endpoint. It keeps the bearer in memory and authenticates fetch requests directly. Registered sessions still use HttpOnly cookies and event notifications. The trial refreshes its cart after its own writes. No credential appears in an invite.
+- Authenticated `GET /api/dining/browse` calculates arrival times from the entire city before filtering dishes. It returns public fields only. Adding an item goes through the existing cart service. The client never decides the final payable amount.
+- `POST /api/dining/groups` handles creation, joining, reading, choosing portions, leaving and transferring. A 96-bit random invite travels in the URL fragment and then a JSON body. Anyone with the invite and a same-city session can join. Members see aliases, picks and the shared budget. A join or edit checks the strictest diet, union of exclusions, personal share budgets and the host cap. Menus use each viewer's profile. The server rejects conflicting picks. Each room supports 12 people and expires after an hour. Five-second polling runs on the visible group page. Rooms are process-local and lost on restart. Use a shared transactional store before scaling horizontally.
+- Transfer requires the current room version, a host credential and an empty cart. The server freezes changes during transfer, rechecks profiles and prices under database locks, combines quantities, applies normal cart rules and commits once. This ends collaboration. The host controls the resulting cart and must separately confirm checkout. Group picks are snapshots at transfer. Subsequent guest edits do not update the host's cart.
+- `POST /api/dining/lab` accepts a fixed case key, enforces origin and session checks, caps concurrency at two and rate-limits requests. Each scenario runs inside a PostgreSQL transaction on a fresh identity and forces rollback. The offline evaluation replay is static, with only structured steps and timings. The scorer remains separate from request planning.
+- The Rescue simulator operates on a sample selection in the browser. Original order snapshots, stage transitions and tracking streams remain unchanged.
+
 ## Phase 8 decisions and savings
 
 - **Receipts.** The chat asks `search_restaurants` for optional `explain` output. The same pass that qualifies each dish counts each filter stage before pagination. The furthest stage reached per restaurant identifies the first filter that removed its last candidate. Counts are based on portions requested per listing, independent of other cart lines. Receipt details contain public menu facts only.
@@ -481,7 +490,7 @@ sequenceDiagram
 
 **Search scope.** `refinesSearch` separates an adjustment such as “under 200” from a new discovery such as “something spicy” or “mujhe kuch teekha”. Only an adjustment inherits the previous target, quantity, ranking and tighter limits. Each fresh search reapplies the authenticated profile. An empty dish name is valid. A schema-valid model clarification returns control to the original validated search, since the model sees only a subset of the constraints. Local ambiguity and safety failures still stop execution. A failed search clears the current list. A menu question and a cart-line question retain their own selection context. Stale button revisions cannot select from a newer page.
 
-**Per-turn evidence.** The planning receipt stays on its user message in the bounded in-memory feed. It identifies the accepted route, ordered provider attempts, elapsed planning time, reported tokens or unknown usage, and a safe reason when applicable. A fallback can therefore show Local rules after a Gemini attempt. Automatic cart and order reads increment a separate background counter. The trace contains foreground tool calls only. Neither automatic reads nor manual controls overwrite a message receipt.
+**Per-turn evidence.** Behind this answer shows the latest foreground action, including the accepted planning route, ordered provider attempts, timing, tokens and fallback reason for text searches. Automatic reads have their own count. The optional preferAI flag relaxes the complexity filter only. It cannot authorize a transaction or send arbitrary user text to a provider.
 
 ```mermaid
 flowchart TD

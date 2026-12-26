@@ -26,10 +26,10 @@ export function DecisionPanel({ data, active, send }: Props<Receipt>) {
         </article>)}</div>
     </>}
     <details>
-      <summary>Decision receipt · {c.time} of {c.city} dishes</summary>
-      <small>Dishes remaining after each filter</small>
+      <summary>How I filtered {c.city} dishes</summary>
+      <small>Dishes left after each step</small>
       <ol>{rows.map(([label, n]) => <li key={label}>
-        <span>{label}</span><meter min="0" max={c.city || 1} value={n} aria-label={label}/><b>{n}</b>
+        <span>{label}</span><b>{n}</b>
       </li>)}</ol>
       <details>
         <summary>Which restaurants matched?</summary>

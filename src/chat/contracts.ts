@@ -36,7 +36,7 @@ const action = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("adjust"), revision: z.uuid(), index: z.int().min(0).max(2) }),
   z.strictObject({ kind: z.literal("sync"), cartOnly: z.boolean().optional() }),
   z.strictObject({ kind: z.enum(["review", "clear", "decline"]) }),
-  z.strictObject({ kind: z.literal("message"), text: z.string().trim().min(1).max(400) }),
+  z.strictObject({ kind: z.literal("message"), text: z.string().trim().min(1).max(400), preferAI: z.boolean().optional() }),
   z.strictObject({ kind: z.enum(["select", "menu"]), revision: z.uuid(), index: z.int().min(1).max(6) }),
   z.strictObject({ kind: z.literal("more"), revision: z.uuid() }),
   z.strictObject({ kind: z.literal("set"), dishId, quantity: z.int().min(1).max(20) }),

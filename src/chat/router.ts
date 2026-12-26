@@ -54,7 +54,7 @@ export class Router {
     return entry;
   }
 
-  async choose(text: string, user: string, followUp: boolean, signal: AbortSignal) {
+  async choose(text: string, user: string, followUp: boolean, signal: AbortSignal, preferAI = false) {
     const start = this.now();
     const local = plan(text);
     let reason: Reason | undefined;
@@ -68,7 +68,7 @@ export class Router {
     const clarify = () => finish({ kind: "ask", question: "Which dish or preference should I check?" }, "clarification");
     signal.throwIfAborted();
     if (local.kind === "search" && !followUp && /\b(those|these|same options)\b/.test(normalize(text))) return clarify();
-    const task = minimize(text, local, followUp && local.kind === "search" && refinesSearch(local.filters, text));
+    const task = minimize(text, local, followUp && local.kind === "search" && refinesSearch(local.filters, text), preferAI);
     if (task && this.requested && !this.enabled) reason = "unavailable";
     if (local.kind !== "search" || !task || !this.enabled) return finish(local, "rules");
     const deadline = AbortSignal.timeout(this.timeoutMs * 2 + 100);

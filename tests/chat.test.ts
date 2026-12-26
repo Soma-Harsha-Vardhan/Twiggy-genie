@@ -118,3 +118,33 @@ test("Hinglish follow-ups, exclusions and negations never approve a purchase", (
   for (const text of ["Order mat karo", "Nahi, rehne do!", "Don’t order"]) assert.equal(plan(text).kind, "decline");
   assert.deepEqual(search("I can't eat peanuts, dosa").excludeAllergens, ["peanut"]);
 });
+
+test("request phrasing preserves portions, strict limits and dishes", () => {
+  for (const text of ["Show me two masala dosas", "Please find me 2 masala dosas",
+    "I need two portions of masala dosa", "Could I get masala dosa for two people?",
+    "Masala dosa for two guests", "Can you bring me two masala dosas"]) {
+    const f = search(text + " under ₹600 without peanuts");
+    assert.equal(f.quantity, 2, text);
+    assert.equal(f.dishName, "masala dosa", text);
+    assert.equal(f.priceBelow, 600);
+    assert.deepEqual(f.excludeAllergens, ["peanut"]);
+  }
+});
+test("a generic dish request keeps filters and starts an independent search", () => {
+  const filters = search("Find me a spicy vegetarian dish under 300 in 30 minutes, no peanuts");
+  assert.equal(filters.dishName, undefined);
+  assert.equal(filters.diet, "veg");
+  assert.equal(filters.minSpiceLevel, 4);
+  assert.equal(filters.priceBelow, 300);
+  assert.equal(filters.maxEtaMinutes, 30);
+  assert.deepEqual(filters.excludeAllergens, ["peanut"]);
+  assert.equal(search("I need a dish from Dosa House 41 under ₹300").restaurantName, "dosa house 41");
+});
+test("a polite prefix never grants an order or silently resolves conflicting counts", () => {
+  for (const text of ["Show me 2 dosas for 3 people", "Can I have 21 dosas", "I need two dosas, no mustard"]) {
+    assert.equal(plan(text).kind, "ask", text);
+  }
+  for (const text of ["Show me first", "Could I get approval", "I need you to clear cart", "Please show me 2"]) {
+    assert.ok(["ask", "search"].includes(plan(text).kind), text);
+  }
+});

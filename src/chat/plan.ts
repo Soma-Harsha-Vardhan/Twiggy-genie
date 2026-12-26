@@ -104,7 +104,10 @@ function rules(raw: string): unknown {
     return ask("Which exact restriction should I check? Please use a listed allergen or a whole-rupee limit.");
   }
   text = text.replace(/\s+/g, " ").trim();
-  const quantity = text.match(/\bfor (\d+)\b|^(?:(?:please |can you )?(?:order|get me|add|i want|mujhe) )?(\d+)\s+(?:portions? of )?/);
+  // Remove a leading request phrase only after checking commands and restrictions.
+  // This cannot turn a search into a selection or checkout action.
+  text = text.replace(/^(?:please[ ,]+)?(?:(?:can|could|would) you (?:please )?)?(?:show me|find me|bring me|get me|i need|i want|(?:can|could|may) i (?:get|have|order))\s+/, "");
+  const quantity = text.match(/\bfor (\d+)\b(?: (?:people|persons|guests|diners)\b)?|^(?:(?:please |can you )?(?:order|get me|add|i want|mujhe) )?(\d+)\s+(?:portions? of )?/);
   if (quantity) {
     filters.quantity = Number(quantity[1] ?? quantity[2]);
     text = text.replace(quantity[0], " ");
@@ -121,7 +124,7 @@ function rules(raw: string): unknown {
     filters.sortBy = "lowestPrice";
     text = text.replace(/\b(?:cheap|affordable|sasti|sabse)\b/g, " ");
   }
-  text = text.replace(/\b(?:craving|i would like|i would love|options|dishes)\b/g, " ");
+  text = text.replace(/\b(?:craving|i would like|i would love|options|dish(?:es)?)\b/g, " ");
   if (/\b(?:top rated|highest rated|best rated)\b/.test(text)) filters.sortBy = "highestRating";
   text = text.replace(/\bdessert\b/g, "desserts");
   for (const cuisine of cuisines) {
@@ -157,7 +160,7 @@ export function refinesSearch(filters: Filters, raw: string) {
   const text = normalize(raw);
   if (/\b(those|these|same options)\b/.test(text)) return true;
   if (filters.dishName || filters.cuisine || filters.restaurantName) return false;
-  if (/\b(order|something|kuch|mujhe|craving|find|recommend|suggest|show me|i want|get me|food|meal|lunch|dinner|breakfast|options|dishes)\b/.test(text)) return false;
+  if (/\b(order|something|kuch|mujhe|craving|find|recommend|suggest|show me|i want|get me|food|meal|lunch|dinner|breakfast|options|dish(?:es)?)\b/.test(text)) return false;
   // Standalone descriptions ("spicy under ...") also appear on the starter chips.
   return !/^(?:vegetarian |veg |jain |eggetarian )?(?:spicy|mild|teekha|tikha)\b/.test(text)
     || !(filters.priceBelow || filters.maxPrice || filters.maxEtaMinutes);
