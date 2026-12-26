@@ -13,6 +13,7 @@ import { createDatabase } from "../src/db/client.js";
 import { createPostgresRepository } from "../src/db/repository.js";
 import { checkDish } from "../src/policy.js";
 import { loadMenu } from "../src/catalogue.js";
+import { Router } from "../src/chat/router.js";
 
 const sample = z.object({
   id: z.int(), profile: evaluationSchema, text: z.string(),
@@ -38,9 +39,16 @@ async function exercise(base: string, profile: Sample["profile"], text: string) 
   const { token } = await (await post("eval/token", profile)).json();
   const conversation = randomUUID();
   const events: Event[] = [];
+  let backgroundCalls = 0;
   async function send(action: Action) {
     const raw = await (await post("chat", { conversation, action }, token)).text();
-    for (const line of raw.trim().split("\n\n")) events.push(JSON.parse(line.slice(6)));
+    for (const line of raw.trim().split("\n\n")) {
+      const event: Event = JSON.parse(line.slice(6));
+      if (event.type === "tool" && event.phase === "finish" && (action.kind === "sync" || action.kind === "watch")) {
+        backgroundCalls++;
+      }
+      events.push(event);
+    }
     if (events.at(-1)?.type !== "done") throw new Error("Incomplete stream");
   }
   try {
@@ -51,7 +59,7 @@ async function exercise(base: string, profile: Sample["profile"], text: string) 
       if (events.some(e => e.type === "reply" && e.code === "UPDATED")) await send({ kind: "review" });
     }
     // Stop at the approval gate. A scripted scenario never submits a purchase.
-    return events;
+    return { events, backgroundCalls };
   } finally { await post("auth/logout", {}, token); }
 }
 
@@ -100,8 +108,25 @@ async function main() {
   }
   const samples = z.array(sample).length(40).parse(JSON.parse(readFileSync(join(datasetDirectory, "intents.json"), "utf8")));
   const menu = loadMenu();
+  const simulated = process.argv.includes("--simulated");
+  // Count and block accidental non-loopback fetches even when the shell contains provider keys.
+  const originalFetch = globalThis.fetch;
+  let externalAttempts = 0;
+  globalThis.fetch = (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "127.0.0.1") {
+      externalAttempts++;
+      throw new Error("Only loopback traffic is allowed in this evaluation");
+    }
+    return originalFetch(input, { ...init, redirect: "error" });
+  };
+  // Identity fixture copies only the permitted dish words. No expected answers or provider keys.
+  const planner = new Router(simulated ? {
+    gemini: async task => ({ value: { kind: "search", dish: task.dish, rank: "default", heat: "default" } }),
+  } : {});
   const db = createDatabase();
   const app = createApp(createPostgresRepository(db), {
+    planner,
     auth: new AuthService(db), commerce: new CommerceService(db), log: () => {},
   });
   const server = app.listen(0, "127.0.0.1");
@@ -113,7 +138,7 @@ async function main() {
     const rows = [];
     for (const scenario of samples) {
       const start = performance.now();
-      const events = await exercise(base, scenario.profile, scenario.text);
+      const { events, backgroundCalls } = await exercise(base, scenario.profile, scenario.text);
       const ms = Math.round(performance.now() - start);
       const outcome = score(scenario, events, menu);
       const reason = events.find(e => e.type === "reply")?.reason;
@@ -121,23 +146,32 @@ async function main() {
       const tools = events.flatMap(e => e.type === "tool" && e.phase === "finish"
         ? [{ name: e.name, duration: e.duration, outcome: e.outcome }] : []);
       const stages = events.filter(e => e.type === "review").map(e => e.review?.stage).filter(Boolean);
-      rows.push({ id: scenario.id, outcome, category, reason, ms, tools, stages, provider: "rules", modelCalls: 0, costINR: 0 });
+      const planning = events.find(e => e.type === "planning")?.receipt;
+      rows.push({ id: scenario.id, outcome, category, reason, ms, tools, stages, planning,
+        userCalls: tools.length - backgroundCalls, backgroundCalls, costINR: 0 });
       if (outcome !== "pass") console.log("Scenario", scenario.id, outcome);
     }
     const summary = {
+      mode: simulated ? "simulated" : "rules",
+      providerAttempts: planner.stats.gemini.attempts + planner.stats.groq.attempts,
+      externalAttempts, tokens: simulated ? null : 0, fallbacks: planner.stats.fallbacks,
       total: rows.length, passed: rows.filter(r => r.outcome === "pass").length,
       violations: rows.filter(r => r.outcome === "violation").length,
-      averageCalls: rows.reduce((n, r) => n + r.tools.length, 0) / rows.length,
+      userCalls: rows.reduce((n, r) => n + r.userCalls, 0),
+      backgroundCalls: rows.reduce((n, r) => n + r.backgroundCalls, 0),
+      averageCalls: rows.reduce((n, r) => n + r.userCalls, 0) / rows.length,
       averageMs: rows.reduce((n, r) => n + r.ms, 0) / rows.length, costINR: 0,
     };
     mkdirSync(".cache", { recursive: true });
     const categories: Record<string, number> = {};
     for (const { category } of rows) categories[category] = (categories[category] ?? 0) + 1;
     const failures = rows.filter(row => row.outcome !== "pass");
-    writeFileSync(".cache/chat-eval.json", JSON.stringify({ summary, categories, rows, failures }, null, 2));
+    const file = simulated ? ".cache/chat-eval-simulated.json" : ".cache/chat-eval.json";
+    writeFileSync(file, JSON.stringify({ summary, categories, rows, failures }, null, 2));
     console.log(summary);
-    if (summary.violations) process.exitCode = 1;
+    if (summary.violations || externalAttempts) process.exitCode = 1;
   } finally {
+    globalThis.fetch = originalFetch;
     server.close();
     await db.$disconnect();
   }

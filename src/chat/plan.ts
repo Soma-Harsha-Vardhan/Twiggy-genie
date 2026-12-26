@@ -11,7 +11,7 @@ export const planSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("select"), index: target }),
   z.strictObject({ kind: z.literal("set"), index: target, quantity: z.int().min(1).max(20) }),
   z.strictObject({ kind: z.literal("remove"), index: target }),
-  z.strictObject({ kind: z.literal("swap"), index: target, mode: z.enum(["cheaper", "milder"]) }),
+  z.strictObject({ kind: z.literal("swap"), index: target, name: z.string().max(60).optional(), mode: z.enum(["cheaper", "milder"]) }),
   z.strictObject({ kind: z.enum(["decline", "clear", "view", "review", "track", "cancel", "menu", "more", "alternatives"]) }),
 ]);
 export type Plan = z.infer<typeof planSchema>;
@@ -40,6 +40,14 @@ function rules(raw: string): unknown {
   if (/^(show )?(the )?menu$/.test(text)) return { kind: "menu" };
   if (/^(track( my)?( order)?|order status|status|order kahan hai)$/.test(text)) return { kind: "track" };
   if (/^cancel (my )?order$/.test(text)) return { kind: "cancel" };
+  const named = text.match(/^(?:swap|replace) (?:the )?([a-z ]{2,60}?) (?:for|with) (?:something )?(milder|less spicy|cheaper)$/);
+  if (named && !["it", "item"].includes(named[1]!)) {
+    return { kind: "swap", name: named[1], mode: named[2] === "cheaper" ? "cheaper" : "milder" };
+  }
+  if (/^(?:swap|replace)$/.test(text)) return ask("Which cart item would you like to replace?");
+  // Only strip courtesy words and ordinal suffixes on an entire selection.
+  const pick = text.match(/^(?:please )?(?:(?:add|select|choose|take|option|i want|get me) )?(?:the )?(first|second|third|fourth|fifth|sixth|[1-6](?:st|nd|rd|th)?)(?: one| option| dish)?(?:,? please)?$/);
+  if (pick) text = pick[1]!.replace(/^(\d)(?:st|nd|rd|th)$/, "$1");
   const filters: z.input<typeof searchInput> = {};
   const venue = text.match(/\bfrom\s+([^,]+?)(?=,|$|\s+(?:under|below|without|no|in|within|for|up to)\b)/);
   if (venue) {
@@ -102,7 +110,11 @@ function rules(raw: string): unknown {
   if (/\bmild\b/.test(text) && /\b(?:spicy|teekha|teekhi|tikha)\b/.test(text)) return ask("Mild or spicy?");
   if (/\bmild\b/.test(text)) filters.maxSpiceLevel = 2;
   else if (/\b(?:spicy|teekha|teekhi|tikha)\b/.test(text)) filters.minSpiceLevel = 4;
-  if (/\b(?:cheapest|sasta|lowest price)\b/.test(text)) filters.sortBy = "lowestPrice";
+  if (/\b(?:cheapest|cheap|affordable|sasta|sasti|lowest price)\b/.test(text)) {
+    filters.sortBy = "lowestPrice";
+    text = text.replace(/\b(?:cheap|affordable|sasti|sabse)\b/g, " ");
+  }
+  text = text.replace(/\b(?:craving|i would like|i would love|options|dishes)\b/g, " ");
   if (/\b(?:top rated|highest rated|best rated)\b/.test(text)) filters.sortBy = "highestRating";
   text = text.replace(/\bdessert\b/g, "desserts");
   for (const cuisine of cuisines) {
@@ -130,6 +142,18 @@ export function plan(text: string, planner: Planner = rules): Plan {
   const parsed = planSchema.safeParse(candidate);
   if (planner !== rules && parsed.success && parsed.data.kind !== "search") return clarify();
   return parsed.success ? parsed.data : ask("Could you rephrase that with a dish and a quantity from 1 to 20?");
+}
+
+// A new discovery request is independent. Short adjustments like "under 200"
+// or "without dairy" still narrow the last list.
+export function refinesSearch(filters: Filters, raw: string) {
+  const text = normalize(raw);
+  if (/\b(those|these|same options)\b/.test(text)) return true;
+  if (filters.dishName || filters.cuisine || filters.restaurantName) return false;
+  if (/\b(order|something|kuch|mujhe|craving|find|recommend|suggest|show me|i want|get me|food|meal|lunch|dinner|breakfast|options|dishes)\b/.test(text)) return false;
+  // Standalone descriptions ("spicy under ...") also appear on the starter chips.
+  return !/^(?:vegetarian |veg |jain |eggetarian )?(?:spicy|mild|teekha|tikha)\b/.test(text)
+    || !(filters.priceBelow || filters.maxPrice || filters.maxEtaMinutes);
 }
 
 // Search filters apply to a candidate. Persist applicable order limits on the entire cart.

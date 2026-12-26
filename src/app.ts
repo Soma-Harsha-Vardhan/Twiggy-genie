@@ -10,9 +10,11 @@ import type { CommerceService } from "./commerce/service.js";
 import type { MenuRepository } from "./repository.js";
 import { mountMcp } from "./mcp/transport.js";
 import { chatRoutes } from "./chat/http.js";
+import type { Router } from "./chat/router.js";
 import { resolve } from "node:path";
 
 interface AppOptions {
+  planner?: Router;
   commerce?: CommerceService;
   auth?: AuthService | null;
   corsOrigins?: string[];
@@ -36,7 +38,7 @@ export function createApp(repository: MenuRepository, options: AppOptions = {}) 
   if (options.auth) app.use("/api", accountRoutes(options.auth, origins));
   if (options.auth && options.commerce) {
     app.use("/api", commerceRoutes(options.auth, options.commerce, origins));
-    app.use("/api/chat", chatRoutes(options.auth, origins));
+    app.use("/api/chat", chatRoutes(options.auth, origins, options.planner));
   }
   app.use(express.static(resolve(import.meta.dirname, "../dist/web")));
   app.use(notFound);

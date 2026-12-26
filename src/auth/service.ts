@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import type { Prisma, TokenPurpose } from "../generated/prisma/client.js";
 import { authConfig } from "../config.js";
 import { HttpError } from "../http/middleware.js";
@@ -33,10 +34,18 @@ export type Identity = {
   tokenId: string;
   purpose: TokenPurpose;
   createdAt: Date;
+  expiresAt: Date;
   user: ReturnType<typeof publicUser>;
 };
 
 export class AuthService {
+  private readonly revoked = new EventEmitter();
+
+  onRevoked(identity: Identity, close: () => void) {
+    this.revoked.once(identity.tokenId, close);
+    return () => this.revoked.off(identity.tokenId, close);
+  }
+
   // Only /mcp can redeem a temporary delegation. The original login must still be valid.
   private readonly grants = new Map<string, { tokenId: string; expires: number }>();
 
@@ -113,13 +122,14 @@ export class AuthService {
     if (grant && grant.expires <= Date.now()) return null;
     const token = await this.db.accessToken.findUnique({
       where: { ...(grant ? { id: grant.tokenId } : { digest }), revokedAt: null, expiresAt: { gt: this.now() } },
-      select: { id: true, purpose: true, createdAt: true, user: { select: safeUser } },
+      select: { id: true, purpose: true, createdAt: true, expiresAt: true, user: { select: safeUser } },
     });
     if (!token?.user?.profile) return null;
     if (!grant && (transport === "cookie") !== (token.purpose === "session")) return null;
     if ((token.user.accountType === "evaluation") !== (token.purpose === "evaluation")) return null;
     return {
-      user: publicUser(token.user), tokenId: token.id, purpose: token.purpose, createdAt: token.createdAt,
+      user: publicUser(token.user), tokenId: token.id, purpose: token.purpose,
+      createdAt: token.createdAt, expiresAt: token.expiresAt,
     };
   }
 
@@ -128,6 +138,7 @@ export class AuthService {
       where: { id: identity.tokenId, userId: identity.user.id, revokedAt: null },
       data: { revokedAt: this.now() },
     });
+    this.revoked.emit(identity.tokenId);
   }
 
   async updateProfile(identity: Identity, patch: ProfilePatch) {
@@ -184,5 +195,6 @@ export class AuthService {
       data: { revokedAt: this.now() },
     });
     if (!result.count) throw new HttpError(404, "TOKEN_NOT_FOUND", "Token not found");
+    this.revoked.emit(id);
   }
 }

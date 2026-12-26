@@ -99,6 +99,9 @@ header{background:var(--light);border-bottom:1px solid var(--rule);padding:16px 
 .trace li{padding:9px 0}
 .trace li+li{border-top:1px solid var(--rule)}
 .trace code{color:#93401d}
+.plan{margin-top:6px;font-size:.83rem;color:#fff6eb}
+.plan summary{font-weight:650;width:fit-content}
+.plan div{margin-top:3px}
 .trace small{color:#116043;font-size:.81rem}
 .loading{animation:pulse 1s alternate infinite}
 @keyframes pulse{to{opacity:.6}}

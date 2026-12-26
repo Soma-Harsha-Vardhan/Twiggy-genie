@@ -34,6 +34,30 @@ export function commerceRoutes(auth: AuthService, service: CommerceService, orig
   router.get("/cart", async (_req, res) => {
     res.json({ data: await service.cart(requireIdentity(res), { kind: "view" }) });
   });
+  router.get("/cart/events", async (req, res) => {
+    const identity = requireIdentity(res);
+    if (req.method === "HEAD" || res.destroyed) return res.end();
+    res.set({ "Content-Type": "text/event-stream", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" });
+    let last = -1;
+    const notify = (version: number) => {
+      if (version <= last || res.destroyed || res.writableEnded) return;
+      last = version;
+      res.write("data: " + version + "\n\n");
+    };
+    // Subscribe before the initial read so a simultaneous update cannot be missed.
+    const unsubscribe = service.onCartChange(identity, notify);
+    const heartbeat = setInterval(() => res.write(": keepalive\n\n"), 25_000);
+    const stopListening = auth.onRevoked(identity, () => res.end());
+    const renew = setTimeout(() => res.end(), Math.max(0, Math.min(+identity.expiresAt - Date.now(), 300_000)));
+    res.once("close", () => {
+      unsubscribe();
+      stopListening();
+      clearInterval(heartbeat);
+      clearTimeout(renew);
+    });
+    try { notify(await service.cartVersion(identity)); }
+    catch { res.end(); }
+  });
   router.post("/cart/items", async (req, res) => {
     res.json({ data: await service.cart(requireIdentity(res), { kind: "add", ...add.parse(req.body) }) });
   });

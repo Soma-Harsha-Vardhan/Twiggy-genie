@@ -6,16 +6,31 @@ const labels: Record<Tool, string> = {
   view_cart: "Checking cart", preview_order: "Reviewing totals", place_order: "Checking approval",
   track_order: "Tracking order", cancel_order: "Checking cancellation",
 };
-export function Activity({ trace, busy }: { trace: Trace[]; busy: boolean }) {
+export type Planning = Extract<Event, { type: "planning" }>["receipt"];
+const names = { gemini: "Gemini", groq: "Groq", rules: "Local rules", clarification: "Local rules" };
+
+export function PlanDetails({ plan }: { plan: Planning }) {
+  return <details className="plan">
+    <summary>{names[plan.route]} · {plan.duration} ms</summary>
+    <div>{plan.attempts} provider {plan.attempts === 1 ? "attempt" : "attempts"} · {plan.tokens ?? "unknown"} tokens</div>
+    {plan.providers.length > 0 && <div>Attempted {plan.providers.map(v => names[v]).join(" → ")}</div>}
+    {plan.reason && <div>Reason · {plan.reason.replaceAll("_", " ")}</div>}
+  </details>;
+}
+
+export function Activity({ trace, busy, planning, background }: {
+  trace: Trace[]; busy: boolean; planning: Planning | undefined; background: number;
+}) {
   const last = trace.at(-1);
-  return <details className="trace"><summary>Tool activity · {last ? labels[last.name] : "Connecting"}
+  return <details className="trace"><summary>{planning && names[planning.route] + " · "}Tool activity{last && " · " + labels[last.name]}
     {busy ? <span className="loading" role="status"> · Working…</span> :
       last?.phase === "finish" && " · " + last.duration + " ms"}</summary>
     <ol>{trace.slice().reverse().map((t,i) =>
       <li key={i}><b>{labels[t.name]}</b> <code>{t.name}</code>
         <div>{t.inputs}</div>
         {t.phase === "start" ? "Started" : <><small>{t.outcome} · {t.duration} ms</small><div>{t.summary}</div></>}
-      </li>)}</ol>
+      </li>)}
+      <li>Background sync and tracking · {background} MCP {background === 1 ? "call" : "calls"}</li></ol>
   </details>;
 }
 

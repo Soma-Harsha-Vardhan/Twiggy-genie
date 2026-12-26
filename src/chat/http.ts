@@ -8,6 +8,7 @@ import { HttpError } from "../http/middleware.js";
 import { Conversation } from "./agent.js";
 import { Rejection, withTools } from "./client.js";
 import { requestSchema, type Emit } from "./contracts.js";
+import { Router as PlannerRouter } from "./router.js";
 
 interface Entry {
   state: Conversation;
@@ -16,7 +17,7 @@ interface Entry {
   expires: number;
 }
 
-export function chatRoutes(auth: AuthService, origins: string[]) {
+export function chatRoutes(auth: AuthService, origins: string[], planner = new PlannerRouter()) {
   const router = Router();
   const sessions = new Map<string, Entry>();
   router.post("/", checkOrigin(origins), authenticate(auth), checkCsrf, async (req, res) => {
@@ -27,7 +28,9 @@ export function chatRoutes(auth: AuthService, origins: string[]) {
     const key = identity.tokenId + ":" + conversation;
     const request = requestSchema.safeParse(req.body);
     if (!request.success || Object.keys(req.query).length) {
-      sessions.get(key)?.state.checkout.discard();
+      const state = sessions.get(key)?.state;
+      state?.checkout.discard();
+      if (state) state.list = undefined;
       throw new HttpError(400, "INVALID_REQUEST", "Invalid chat action");
     }
     const { action } = request.data;
@@ -56,10 +59,19 @@ export function chatRoutes(auth: AuthService, origins: string[]) {
       if (event.type === "order") event.observedAt = Date.now();
       if (!res.destroyed && !res.writableEnded) res.write("data: " + JSON.stringify(event) + "\n\n");
     };
-    emit({ type: "start", provider: "rules", cost: 0 });
+    emit({ type: "start", provider: planner.enabled ? "router" : "rules", cost: planner.enabled ? null : 0 });
     try {
       await withTools(auth, identity, port, signal, emit, async call => {
-        if (action.kind !== "watch") return state.turn(action, call, emit);
+        if (action.kind !== "watch") {
+          if (action.kind === "message") {
+            state.checkout.discard();
+            const result = await planner.choose(action.text, identity.user.id, Boolean(state.list), signal);
+            signal.throwIfAborted();
+            emit({ type: "planning", receipt: result.receipt });
+            return state.turn(action, call, emit, result.intent);
+          }
+          return state.turn(action, call, emit);
+        }
         // Short bounded subscriptions. Each poll goes through the same authenticated MCP tool.
         let previous = "";
         for (let i = 0; i < 5; i++) {
@@ -73,6 +85,7 @@ export function chatRoutes(auth: AuthService, origins: string[]) {
     } catch (error) {
       if (!watch) {
         state.checkout.discard();
+        if (action.kind !== "sync") state.list = undefined;
         emit({ type: "review", review: null });
       }
       const failure = error instanceof Rejection ? error : new Rejection("UNAVAILABLE",
@@ -81,9 +94,12 @@ export function chatRoutes(auth: AuthService, origins: string[]) {
     } finally {
       if (!watch) {
         entry.busy = false;
-        if (signal.aborted) state.checkout.discard();
+        if (signal.aborted) {
+          state.checkout.discard();
+          if (action.kind !== "sync") state.list = undefined;
+        }
       }
-      emit({ type: "done" });
+      emit({ type: "done", clearChoices: !watch && !state.list });
       res.end();
     }
   });

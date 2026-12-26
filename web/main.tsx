@@ -5,13 +5,13 @@ import { api, stream, type User } from "./api.js";
 import { Account, Logo } from "./account.js";
 import { Basket, Quote } from "./cards.js";
 import { Results } from "./results.js";
-import { Activity, Budget, type Trace } from "./activity.js";
+import { Activity, Budget, PlanDetails, type Planning, type Trace } from "./activity.js";
+import { cartUpdates } from "./cart-sync.js";
 import { Tracking } from "./tracking.js";
 import { latestOrder } from "./timeline.js";
 import "./style.css";
 
-type Message = Extract<Event, { type: "choices" | "menu" | "reply" }> | { type: "user"; text: string };
-const changes = new BroadcastChannel("twiggy-updates");
+type Message = Extract<Event, { type: "choices" | "menu" | "reply" }> | { type: "user"; text: string; plan?: Planning };
 const examples = ["Spicy under ₹300 in 30 minutes, no peanuts", "Chinese food, no soy", "Mujhe dosa chahiye"];
 
 function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<boolean>; onUser: (user: User | null) => void }) {
@@ -26,6 +26,12 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
   const [review, setReview] = useState<Review | null>(null);
   const [order, setOrder] = useState<Order>();
   const [trace, setTrace] = useState<Trace[]>([]);
+  const planning = messages.filter(m => m.type === "user").at(-1)?.plan;
+  const [background, setBackground] = useState(0);
+  const [visible, setVisible] = useState(!document.hidden);
+  const version = useRef(-1);
+  const updates = useRef<ReturnType<typeof cartUpdates> | null>(null);
+  const [external, setExternal] = useState(false);
   const [paused, setPaused] = useState(false);
   const clockOffset = useRef(0);
   const [activeList, setActiveList] = useState("");
@@ -37,13 +43,28 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
   const end = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
   const append = (m: Message) => setMessages(old => [...old.slice(-29), m]);
-  function receive(event: Event) {
+  function receive(event: Event, automatic = false) {
     switch (event.type) {
+      case "start": setExternal(event.provider === "router"); break;
+      case "planning":
+        setMessages(old => {
+          const message = old.filter(m => m.type === "user").at(-1);
+          return old.map(m => m === message ? { ...m, plan: event.receipt } : m);
+        });
+        break;
       case "tool": {
+        if (automatic) {
+          if (event.phase === "start") setBackground(n => n + 1);
+          break;
+        }
         setTrace(t => [...t.filter(row => !(event.phase === "finish" && row.phase === "start" && row.name === event.name)).slice(-15), event]);
         break;
       }
-      case "cart": setCart(event.cart); break;
+      case "cart":
+        version.current = event.cart.cartVersion;
+        setCart(event.cart);
+        break;
+      case "done": if (event.clearChoices) setActiveList(""); break;
       case "review": setReview(event.review); break;
       case "order":
         if (event.observedAt) clockOffset.current = event.observedAt - Date.now();
@@ -59,7 +80,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     }
   }
 
-  async function send(action: Action) {
+  async function send(action: Action, automatic = false) {
     if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
@@ -74,26 +95,37 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     }
     try {
       await stream(conversation, action, controller.signal, event => {
-        receive(event);
-        if (event.type === "reply" && ["UPDATED", "PLACED"].includes(event.code)) changes.postMessage("cart");
+        if (!controller.signal.aborted) receive(event, automatic);
       });
     } catch {
+      if (controller.signal.aborted && automatic) return;
+      if (action.kind !== "sync") setActiveList("");
       setReview(null);
       setError("Connection interrupted. Check your cart and orders before retrying.");
-      await refresh();
+      if (!controller.signal.aborted) await refresh();
     } finally {
       active.current = null;
       setBusy(false);
+      updates.current?.flush();
     }
   }
 
   useEffect(() => {
-    const sync = async () => { if (await refresh()) void send({ kind: "sync" }); };
-    void send({ kind: "sync" });
-    window.addEventListener("focus", sync);
-    changes.onmessage = sync;
-    return () => { window.removeEventListener("focus", sync); changes.onmessage = null; active.current?.abort(); };
+    const visibility = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      active.current?.abort();
+    };
   }, []);
+  useEffect(() => {
+    if (!visible) return;
+    const subscription = cartUpdates(() => new EventSource("/api/cart/events"),
+      () => version.current, () => Boolean(active.current),
+      () => void send({ kind: "sync", cartOnly: version.current >= 0 }, true));
+    updates.current = subscription;
+    return () => { subscription.close(); updates.current = null; };
+  }, [visible]);
   useEffect(() => {
     const last = messages.at(-1);
     const feed = end.current?.closest(".feed");
@@ -115,21 +147,24 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
   const id = order?.orderId;
   const terminal = order?.status === "CANCELLED" || order?.status === "DELIVERED";
   useEffect(() => {
-    if (!id || terminal || paused) return;
+    if (!visible || !id || terminal || paused) return;
     const controller = new AbortController();
     async function follow(orderId: string) {
       while (!controller.signal.aborted) {
         let failed = false;
+        let ended = false;
         await stream(conversation, { kind: "watch", orderId }, controller.signal, e => {
           if (e.type === "reply") failed = true;
-          if (!controller.signal.aborted) receive(e);
+          if (e.type === "order") ended = ["DELIVERED", "CANCELLED"].includes(e.order.status);
+          if (!controller.signal.aborted) receive(e, true);
         });
+        if (controller.signal.aborted || ended) break;
         if (failed) { setPaused(true); break; }
       }
     }
     void follow(id).catch(() => { if (!controller.signal.aborted) setPaused(true); });
     return () => controller.abort();
-  }, [id, terminal, paused]);
+  }, [id, terminal, paused, visible]);
 
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   return <main className="workspace">
@@ -153,6 +188,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
               if (m.type === "menu") return <details key={i} open><summary>{m.menu.restaurant.name}</summary>
                 {m.menu.dishes.map(d => <p key={d.id}>{d.name} · ₹{d.price} · {d.dietaryEligible && d.withinBudget ? "Fits profile" : "Restricted"}</p>)}</details>;
               return <div className={"bubble " + m.type} key={i}>{m.text}
+                {m.type === "user" && m.plan && <PlanDetails plan={m.plan}/>}
                 {m.type === "reply" && m.alternatives && i === messages.length - 1 &&
                   <div className="chips"><button onClick={() => send({ kind: "message", text: "Show alternatives" })}>
                     Try other dishes and restaurants with the same limits</button></div>}
@@ -168,13 +204,14 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
         </div>
         <div className="dock">
           {error && <p role="alert">{error}</p>}
-          <Activity trace={trace} busy={busy}/>
+          <Activity trace={trace} busy={busy} planning={planning} background={background}/>
           <form className="compose" onSubmit={e => { e.preventDefault(); if (draft.trim()) void send({ kind: "message", text: draft.trim() }); }}>
             <input aria-label="Message Genie" value={draft} onChange={e => setDraft(e.target.value)} maxLength={400} placeholder="Ask Genie for a dish or a swap…"/>
             {busy ? <button type="button" className="primary" onClick={() => active.current?.abort()}>Stop</button> :
               <button className="primary" disabled={!draft.trim()} aria-label="Send message">↑</button>}
           </form>
-          <small>English & Hinglish · Simulated orders only</small>
+          <small>{external ? "Gemini or Groq may process limited food preferences · Simulated orders" :
+            "English & Hinglish · Simulated orders only"}</small>
         </div>
       </section>
       <aside id="basket" aria-label="Shopping cart" className={mobile ? "open" : ""} onKeyDown={e => {
@@ -205,10 +242,11 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
 
 function App() {
   const [user, setUser] = useState<User | null>();
+  const changes = useRef<BroadcastChannel | null>(null);
   function update(next: User | null) {
     if (!next) sessionStorage.removeItem("thread");
     setUser(next);
-    changes.postMessage("account");
+    changes.current?.postMessage("account");
   }
   async function refresh() {
     try {
@@ -217,7 +255,13 @@ function App() {
       return user?.id === next.id;
     } catch { setUser(null); return false; }
   }
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    const channel = new BroadcastChannel("twiggy-updates");
+    changes.current = channel;
+    channel.onmessage = e => { if (e.data === "account") void refresh(); };
+    void refresh();
+    return () => { channel.close(); changes.current = null; };
+  }, []);
   if (user === undefined) return <p role="status">Opening Twiggy Genie…</p>;
   return user ? <Chat key={JSON.stringify([user.id, user.name, user.profile])} user={user} onUser={update} refresh={refresh}/> :
     <Account onUser={update}/>;

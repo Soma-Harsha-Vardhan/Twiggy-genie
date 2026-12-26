@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import { newToken, tokenDigest } from "../auth/credentials.js";
 import type { Identity } from "../auth/service.js";
 import { commerceConfig } from "../config.js";
@@ -25,11 +26,26 @@ export function needsSecondConfirmation(payable: number) {
 }
 
 export class CommerceService {
+  private readonly changes = new EventEmitter();
+
+  onCartChange(identity: Identity, notify: (version: number) => void) {
+    const owner = identity.user.id;
+    this.changes.on(owner, notify);
+    return () => this.changes.off(owner, notify);
+  }
+
+  async cartVersion(identity: Identity) {
+    const row = await this.db.cart.findUnique({ where: { userId: identity.user.id }, select: { version: true } });
+    return row?.version ?? 0;
+  }
+
   constructor(private readonly db: PrismaClient | Tx, private readonly config = commerceConfig(),
     private readonly clock = () => new Date()) {}
 
   // Serialize this owner's operations, including first-cart creation. Other owners can proceed.
-  private run<T>(identity: Identity, work: (tx: Tx, profile: UserProfile) => Promise<T>) {
+  private async run<T>(identity: Identity, work: (tx: Tx, profile: UserProfile,
+    changed: (version: number) => void) => Promise<T>) {
+    let version: number | undefined;
     const execute = async (tx: Tx) => {
       const userId = identity.user.id;
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
@@ -43,16 +59,22 @@ export class CommerceService {
       if (!profile || !credential || credential.expiresAt <= this.clock()) {
         throw new HttpError(401, "UNAUTHORIZED", "Authentication required");
       }
-      return work(tx, profile);
+      return work(tx, profile, next => { version = next; });
     };
     // A caller already inside a Prisma transaction owns its commit or rollback.
-    return "$transaction" in this.db
-      ? this.db.$transaction(execute, { maxWait: 10_000, timeout: 20_000 })
-      : execute(this.db);
+    if (!("$transaction" in this.db)) return execute(this.db);
+    const result = await this.db.$transaction(execute, { maxWait: 10_000, timeout: 20_000 });
+    // Never signal a rolled-back write, or expose any cart contents to subscribers.
+    if (version !== undefined) this.changes.emit(identity.user.id, version);
+    return result;
   }
 
   cart(identity: Identity, change: Change) {
-    return this.run(identity, async (tx, profile) => (await changeCart(tx, profile, change, this.clock())).summary);
+    return this.run(identity, async (tx, profile, changed) => {
+      const { cart, summary } = await changeCart(tx, profile, change, this.clock());
+      if (summary.cartVersion !== cart.version) changed(summary.cartVersion);
+      return summary;
+    });
   }
 
   private async issue(tx: Tx, snapshot: Binding, stage: 1 | 2) {
@@ -63,8 +85,9 @@ export class CommerceService {
   }
 
   preview(identity: Identity, constraints?: Constraints) {
-    return this.run(identity, async (tx, profile) => {
+    return this.run(identity, async (tx, profile, changed) => {
       const result = await changeCart(tx, profile, { kind: "preview", constraints }, this.clock());
+      if (result.summary.cartVersion !== result.cart.version) changed(result.summary.cartVersion);
       const confirmation = await this.issue(tx, binding(profile, result), 1);
       return { ...result.summary, ...confirmation,
         requiresSecondConfirmation: needsSecondConfirmation(result.summary.payable) };
@@ -72,7 +95,7 @@ export class CommerceService {
   }
 
   place(identity: Identity, confirmationId: string) {
-    return this.run(identity, async (tx, profile) => {
+    return this.run(identity, async (tx, profile, changed) => {
       const digest = tokenDigest(confirmationId);
       const userId = profile.userId;
       const record = await tx.orderConfirmation.findUnique({ where: { digest, userId } });
@@ -124,7 +147,7 @@ export class CommerceService {
         },
         include: orderDetails,
       });
-      await saveCart(tx, cart, [], {}, now);
+      changed(await saveCart(tx, cart, [], {}, now));
       if (record.expiresAt <= this.clock()) throw expired;
       return presentOrder(order);
     });

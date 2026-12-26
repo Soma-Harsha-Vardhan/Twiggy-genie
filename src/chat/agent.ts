@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { tighten } from "../commerce/rules.js";
 import { Checkout } from "./checkout.js";
 import type { Action, Call, Cart, Choice, Emit } from "./contracts.js";
-import { limits, plan, type Filters, type Plan } from "./plan.js";
+import { limits, plan, refinesSearch, type Filters, type Plan } from "./plan.js";
 import { recommendations, type List, type Preferences } from "./recommend.js";
 
 type Edit = Extract<Plan, { kind: "set" | "remove" | "swap" }>;
@@ -17,10 +17,13 @@ export class Conversation {
   requestedQuantity: number | undefined;
   lastOrder: string | undefined;
 
-  async turn(input: Action, call: Call, emit: Emit) {
+  async turn(input: Action, call: Call, emit: Emit, planned?: Plan) {
     const state = this;
     const reply = (text: string, code = "OK") => emit({ type: "reply", text, code });
-    const ask = (text: string) => reply(text, "CLARIFY");
+    const ask = (text: string) => {
+      if (!this.choosingMenu && input.kind === "message") this.list = undefined;
+      reply(text, "CLARIFY");
+    };
     const cart = async () => {
       const current = await call("view_cart", {});
       emit({ type: "cart", cart: current });
@@ -38,7 +41,7 @@ export class Conversation {
     if (input.kind === "sync") {
       const current = await cart();
       emit({ type: "review", review: this.checkout.current(current.cartVersion) });
-      if (this.lastOrder) emit({ type: "order", order: await call("track_order", { orderId: this.lastOrder }) });
+      if (!input.cartOnly && this.lastOrder) emit({ type: "order", order: await call("track_order", { orderId: this.lastOrder }) });
       return;
     }
     emit({ type: "review", review: null });
@@ -59,7 +62,7 @@ export class Conversation {
       return;
     }
     this.checkout.discard();
-    const intent = input.kind === "message" ? plan(input.text) : input;
+    const intent = input.kind === "message" ? planned ?? plan(input.text) : input;
     const alternative = this.alternative;
     this.alternative = undefined;
     switch (intent.kind) {
@@ -82,6 +85,7 @@ export class Conversation {
         return;
       case "search": {
         const filters = refine(this.list, intent.filters, input.kind === "message" ? input.text : "");
+        if ((filters.minSpiceLevel ?? 0) > (filters.maxSpiceLevel ?? 5)) return ask("Should I search for mild or spicy options?");
         if (requested && filters.quantity === 1) filters.quantity = requested;
         this.list = undefined;
         // Only broaden the named target after the user explicitly requests other options.
@@ -146,6 +150,15 @@ export class Conversation {
         if (change.kind === "set") state.requestedQuantity = change.quantity;
         return ask("Your cart is empty. Which dish should I find?");
       }
+      if ("name" in change && change.name && !change.index) {
+        const term = change.name.toLowerCase();
+        const matches = lines.filter(l => l.name.toLowerCase().includes(term));
+        if (matches.length !== 1) {
+          state.question = { change, version: current.cartVersion };
+          return ask("Which cart item number should I replace?");
+        }
+        change = { ...change, index: lines.indexOf(matches[0]!) + 1 };
+      }
       const line = "dishId" in change ? lines.find(l => l.dishId === change.dishId)
         : lines[(change.index ?? (lines.length === 1 ? 1 : 0)) - 1];
       if (!line) {
@@ -182,7 +195,7 @@ export class Conversation {
 
 // A filter-only follow-up narrows the visible search. Named dishes start a new search.
 function refine(list: List | undefined, next: Filters, text: string): Filters {
-  if (!list || list.replace || next.dishName || next.cuisine || next.restaurantName) return next;
+  if (!list || list.replace || !refinesSearch(next, text)) return next;
   const previous = list.filters;
   const { allergens, ...active } = tighten(limits(previous), limits(next));
   return {

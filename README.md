@@ -4,6 +4,131 @@ A solo project for the India AI Open, AI Engineer Round 2 competition. The goal 
 
 **Phase 7 adds a browser ordering assistant.** React and Express share one origin. The assistant calls the same [eight authenticated MCP tools](#phase-6-mcp-server) as external clients. Ordering is simulated. The deterministic planner uses no model, API key, paid hosting or external service. PostgreSQL is required for accounts, chat, MCP and checkout. JSON mode supports public catalogue browsing and search only.
 
+## Phase 7.2 optional search planning
+
+**Local rules are the default.** The browser and all eight MCP tools work without a model. With explicit opt-in, Gemini can interpret complex food search language and Groq can handle a permitted request when Gemini is unavailable. No new package, migration or reseed is required. Prisma stays at 7.10.1.
+
+### Windows restart and verification
+
+Open Windows PowerShell in the repository root. The commands below reuse the previously seeded test cluster on the original Windows account. They require the existing local binaries, cluster and Windows-protected password. If those temporary files are unavailable, use the [portable isolated setup](#terminal-1--isolated-application) with a separate seeded loopback database ending in `_test`. Never substitute a cloud URL for automated tests.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$dir = Join-Path $env:TEMP 'twiggy-phase7-pg-local'
+$bin = Join-Path $env:TEMP 'twiggy-phase3-pg-local\node_modules\@embedded-postgres\windows-x64\native\bin'
+& "$bin\pg_ctl.exe" -D "$dir\cluster" status *> $null
+if ($LASTEXITCODE -ne 0) {
+  & "$bin\pg_ctl.exe" -D "$dir\cluster" -l "$dir\phase7.log" -o "-h 127.0.0.1 -p 49373" -w start
+  if ($LASTEXITCODE) { throw 'Isolated PostgreSQL unavailable' }
+}
+$secure = (Get-Content -Raw "$dir\local.enc").Trim() | ConvertTo-SecureString
+$builder = [System.UriBuilder]::new('postgresql','127.0.0.1',49373,'twiggy_phase7_test')
+$builder.UserName = 'postgres'
+$builder.Password = [System.Net.NetworkCredential]::new('', $secure).Password
+$env:DATABASE_URL = $builder.Uri.AbsoluteUri
+$env:DIRECT_URL = $env:DATABASE_URL
+Remove-Variable secure,builder
+$env:DATA_SOURCE = 'postgres'
+$env:NODE_OPTIONS = '--use-system-ca'
+$env:LLM_ENABLED = 'false'
+$env:PORT = '3107'
+```
+
+Keep that terminal open. These URL overrides apply only to its process and children. On a fresh checkout use `npm.cmd ci` first.
+
+```powershell
+foreach ($job in 'db:verify','check','test:db','test:mcp','eval:chat','eval:simulated') {
+  npm.cmd run $job
+  if ($LASTEXITCODE) { throw "Failed $job" }
+}
+$env:NODE_ENV = 'production'
+npm.cmd start
+```
+
+Open `http://127.0.0.1:3107` in Chrome. Ctrl+C stops the server. Once finished with the temporary installation, run `& "$bin\pg_ctl.exe" -D "$dir\cluster" -m fast -w stop` and close the terminal. This leaves the test files intact.
+
+### Opt-in API checks
+
+Keep billing disabled on both accounts. Confirm free quota for the selected model before calling it. Only private server configuration should hold keys. Never put credentials on a command line or use a `VITE_` prefix. The older `LLM_API_KEY` and `LLM_MODEL` settings are unused.
+
+Run each block independently from the repository root with the existing private keys. A smoke check sends at most one synthetic request to the selected provider, without database writes, MCP tools or fallback to another provider. Both `--live` and `LLM_ENABLED=true` are required. Invalid selectors fail closed.
+
+```powershell
+$env:LLM_ENABLED = 'true'
+try { npm.cmd run llm:smoke -- --live --provider=gemini }
+finally { $env:LLM_ENABLED = 'false' }
+```
+
+```powershell
+$env:LLM_ENABLED = 'true'
+try { npm.cmd run llm:smoke -- --live --provider=groq }
+finally { $env:LLM_ENABLED = 'false' }
+```
+
+The optional comparison sends one English and one Hinglish prompt per provider, at most four requests total. Add a provider selector to limit it to two. Look for the intended route and `remoteMatch: true`. A matching local fallback cannot verify a key.
+
+```powershell
+$env:LLM_ENABLED = 'true'
+try { npm.cmd run llm:compare -- --live }
+finally { $env:LLM_ENABLED = 'false' }
+```
+
+To enable browser planning, stop the running server, set `$env:LLM_ENABLED = 'true'` and run `npm.cmd start` in the isolated terminal. To disable it immediately, stop that server with Ctrl+C, set `$env:LLM_ENABLED = 'false'` and restart. Changing another terminal's environment has no effect on a running process.
+
+### Privacy and recovery
+
+The composer shows a notice when external processing is available. For eligible complex searches the adapters send a short phrase reconstructed from permitted vocabulary, extracted dish words and a follow-up flag. Diet, exclusions, numeric limits, identity, addresses, credentials, order data, history and catalogue descriptions stay local. Unknown or sensitive phrasing stays local. Provider output can suggest a search ranking, heat or clarification. Checkout still requires the explicit amount button and a second separate approval above ₹2,000.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `LLM_ENABLED` | `false` | Only literal `true` opts in |
+| `GEMINI_MODEL` / `GEMINI_API_KEY` | `gemini-3.5-flash-lite` / blank | Primary, fixed allowlist |
+| `GROQ_MODEL` / `GROQ_API_KEY` | `openai/gpt-oss-120b` / blank | Secondary, fixed allowlist |
+| `LLM_USER_RPM` / `LLM_USER_RPD` | 4 / 40 | Per-user attempts across providers |
+| `GEMINI_RPM` / `GEMINI_RPD` / `GEMINI_TPM` / `GEMINI_TPD` | 10 / 400 / 100000 / 800000 | Shared request and token ceilings per minute and day |
+| `GROQ_RPM` / `GROQ_RPD` / `GROQ_TPM` / `GROQ_TPD` | 6 / 80 / 6000 / 150000 | Same units for Groq |
+
+These caps can be lowered. Counters are local to one process, reset on restart and cannot coordinate other applications or guarantee billing. Each CLI invocation runs separately. Check [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), [Gemini limits](https://ai.google.dev/gemini-api/docs/rate-limits) and [Groq limits](https://console.groq.com/docs/rate-limits). Request formats follow [Gemini structured output](https://ai.google.dev/gemini-api/docs/structured-output) and [Groq structured output](https://console.groq.com/docs/structured-outputs).
+
+The router attempts each provider at most once before MCP execution. A timeout, 429, server or network error can trigger fallback. One eligible request tests recovery after cooldown. A safety refusal ends the provider chain. See the [planning architecture](ARCHITECTURE.md#phase-72-planning-boundary).
+
+### Technical walkthrough
+
+1. Start the isolated compiled app using the commands above with `LLM_ENABLED=false`. Use Chrome at `http://127.0.0.1:3107` with a fresh Bengaluru vegetarian account, peanut excluded and ₹300 saved.
+2. Send **I'm craving an affordable dosa under ₹300**, then **Mujhe kuch teekha aur sasta khana chahiye**. The second message starts a broad search. Previously it retained dosa and the strict price limit, giving one matching restaurant. With this profile the corrected search matches ten, just as in a new conversation.
+3. Send **Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.** Expect four matching restaurants. Expand **Tool activity** to check a single `search_restaurants` call, spice ≥ 4, strict price below ₹300 and ETA ≤ 30 minutes. The recommendation explains diet and exclusions. Repeat in a fresh account to compare.
+4. Choose **First**, then **make it two**. In this run the ₹272 portion would total ₹544 against a strict ₹299 cap. The ₹245 excess was rejected and one portion remained. Review it and type **yes but change it**. A fresh review and explicit button approval remain necessary.
+5. Try a new search, then **something nice** and **First**. The earlier cards should be inactive and the cart unchanged. Test **Second**, **Third** or **the first one** immediately after a fresh list with sufficient options and an empty cart.
+
+Each message shows its planner and latency. Expand that message to see ordered provider attempts, token count and any safe fallback reason. The latest route also appears next to **Tool activity**. Local rules can win after a model attempted the task. The earlier interface overwrote this evidence with the next message. History follows the current tab's 30-entry feed and resets on reload. Run `.\node_modules\.bin\tsx.cmd --test tests/planning.test.ts tests/cart-sync.test.ts` to exercise simulated provider clarification, cooldowns and cart notifications without using quota.
+
+**Cart checks.** After the initial cart load, leave the tab idle without an active delivery for one minute. Check the separate background counter and filter Chrome Network for `/api/chat`. Focus changes alone should produce no new requests. Edit the same account’s cart from another tab or personal MCP client. A visible tab refreshes automatically when its version is stale. A hidden tab closes the stream and checks the current version when shown. **Refresh cart** remains available. See [cart synchronization](ARCHITECTURE.md#cart-synchronization) for reconnect and single-process limitations.
+
+| Chrome measurement, one visible tab | Before | After |
+| --- | ---: | ---: |
+| Initial background `view_cart` | 1 | 1 |
+| Further MCP calls during 60 seconds idle | 0 | 0 |
+| Background `view_cart` for 16 dispatched focus events, 250 ms apart | 16 | 0 |
+| Additional `auth/me` calls for those events | 16 | 0 |
+
+The old 16-row activity buffer combined user and automatic reads. Its contents alone cannot establish what triggered an earlier session's requests. The measured replay isolated window focus as a sufficient trigger. The new version stream uses a keepalive comment without querying the database.
+
+### Phase 7.2 results
+
+On 26 December the production build, type check, database catalogue and dataset validation passed. **121 isolated tests and 80 PostgreSQL tests passed, 201 total, zero skips or failures.** The 23 planning tests and three cart synchronization tests are in the isolated count. The 22 authenticated chat and 12 MCP tests are in the PostgreSQL count. The separate MCP rerun also passed.
+
+| Original scorer | Success | Violations | Mean MCP calls | Provider attempts | Mean elapsed | Model tokens |
+| --- | ---: | ---: | ---: | --- | ---: | --- |
+| Phase 7.1 prior run | 34/40 | 0 | 1.7 | 0 | 239.65 ms | 0 |
+| Phase 7.2 local | 34/40 | 0 | 1.7 | 0 | 213.3 ms | 0 |
+| Phase 7.2 simulated | 34/40 | 0 | 1.7 | 6 mocked Gemini | 183.5 ms | Unknown |
+
+Both fresh evaluations blocked and counted non-loopback fetch attempts. Each recorded zero. The simulated provider copied permitted dish words with default heat and rank. The other 34 prompts used rules. Both runs produced 17 verified previews, 11 safe refusals, six clarifications and the same [six unavailable requests](#verification-comparison). They stop at preview. Timing includes setup and logout and varies by machine. Reports are ignored under `.cache/chat-eval.json` and `.cache/chat-eval-simulated.json`.
+
+Each evaluation counted 68 scripted user MCP calls and zero background calls. The HTTP driver has no browser idle loop or order watch. The two modes had identical outcomes. The simulated run measures routing overhead with a fixture and provides no live latency or model quality comparison.
+
+Headless Chrome at 1360×920 and 390×844 verified the notice, per-message plans, false clarification recovery, selection, budget refusal, checkout, cancellation and all five streamed milestones. Intercepted responses exercised Gemini, Groq, recovery, timeout and local fallback. An independent SDK client verified cart handoff, automatic updates and stale confirmation rejection. The developer separately reported three successful smoke requests per provider. This regression run made zero live provider requests and cost ₹0 in API usage.
+
 ## Phase 7.1 walkthrough
 
 Try **Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.** The old parser removed “I am” but left “I'm” as a literal dish-name filter. Normalization now runs before extracting search terms. In Bengaluru with a vegetarian profile, peanut excluded and ₹300 saved, both forms and the shorter request produced the same four matching restaurants. The first recommendation was ₹272 with a 19-minute estimate.
@@ -36,7 +161,7 @@ The evaluation driver stops at review. It recorded **17 verified previews, 11 sa
 | 15 and 29 | No chicken biryani in Delhi or Pune respectively. |
 | 20 and 34 | No Desserts cuisine in Mumbai or Hyderabad respectively. |
 
-The planner remains deterministic and costs ₹0 in model calls. Phase 7.2 would need a verified free quota, server-side provider adapter, privacy and timeout controls and comparison against these fixtures. No external model is active. See the [decision and tracking design](ARCHITECTURE.md#phase-71-decisions-and-live-tracking).
+Phase 7.1 used deterministic planning throughout. See the [decision and tracking design](ARCHITECTURE.md#phase-71-decisions-and-live-tracking).
 
 Use Node 22.16.0, npm and the three existing migrations. No Phase 7 migration or reseed is needed. React and React DOM 19.3.1, Vite 7.3.8 and React types are pinned. The interface uses ordinary CSS and a local SVG illustration. Prisma remains at 7.10.1.
 
@@ -101,7 +226,7 @@ Read the SSE response incrementally with fetch. `sync` refreshes the cart. `sele
 
 ### Phase 7 verification and limitations
 
-The Phase 7 baseline passed **155 tests with zero failures or skips**. See the [verification comparison](#verification-comparison) for the latest counts. Browser checks and evaluation are separate.
+The Phase 7 baseline passed **155 tests with zero failures or skips**. See the [Phase 7.2 results](#phase-72-results) for the latest counts. Browser checks and evaluation are separate.
 
 `npm.cmd run eval:chat` exercises all 40 official prompts through the actual conversation API and loopback MCP. It writes redacted metadata to `.cache/chat-eval.json`. A synthetic user selects the first available option and requests review. The runner deliberately stops before approval. A local scorer checks clarification, safe refusal or a verified preview as applicable. This is a development metric, independent of the competition score.
 
@@ -222,7 +347,7 @@ Use the [Prisma 7 client generator](https://www.prisma.io/docs/orm/v7/prisma-sch
 
 ### Configuration and production startup
 
-Copy `.env.example` only when you have no existing `.env`. Shell variables take precedence. Leave the future model settings empty.
+Copy `.env.example` only when you have no existing `.env`. Shell variables take precedence. Leave remote planning disabled for local-only use.
 
 | Variable | Behaviour |
 | --- | --- |
@@ -722,7 +847,7 @@ The seven v1 labels are `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy` a
 | User interface | React, TypeScript, Vite, responsive CSS, authentication, cart, approvals and tracking | Additional accessibility and device coverage |
 | Backend | Express 5, Helmet, CORS, dotenv, repositories, readiness, search, pricing, carts, confirmations, orders, simulated delivery and SSE chat | Group orders and Genie Rescue |
 | Identity | Argon2id, cookie sessions, profiles, evaluation tokens and personal bearer tokens | Account recovery, token retention jobs and shared rate limiting |
-| Assistant integration | Streamable HTTP MCP server, eight tools, official SDK clients and deterministic web agent | Optional free model integration |
+| Assistant integration | Streamable HTTP MCP server, eight tools, official SDK clients with local planning and optional Gemini/Groq search adapters | Live provider validation |
 
 Catalogue operations remain read-only. External clients use the same `/mcp` tools as Genie. Browser SSE runs on `/api/chat`. The MCP endpoint supports bearer credentials and request/response operations. OAuth discovery and resumable streams remain outside this phase. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and trade-offs.
 
@@ -739,5 +864,7 @@ Catalogue operations remain read-only. External clients use the same `/mcp` tool
 | 2026-12-23 | OpenAI Codex | Added Phase 6 stateless MCP, typed tools, real client tests, the approval demo and Inspector instructions. | Passed 81 isolated and 58 local PostgreSQL tests. Verified both compiled checkout paths and Inspector CLI list and search. GUI testing remains pending. |
 | 2026-12-25 | OpenAI Codex | Implemented Phase 7 web ordering, plan validation, scoped MCP delegation, approval controls, SSE, evaluation and documentation. | 87 isolated and 68 PostgreSQL tests passed, Chrome desktop and mobile checks passed, 40 official prompts exercised locally. |
 | 2026-12-25 | OpenAI Codex | Resumed Phase 7.1, reproduced the contraction bug, refined planning and recovery, built recommendation receipts and live tracking, added diagnostics and regression tests. | 95 isolated and 73 local PostgreSQL tests passed. Both Chrome layouts reached delivery. Original scorer remained at 34/40 with zero detected violations. |
+| 2026-12-26 | OpenAI Codex | Completed optional Gemini and Groq planning, privacy checks, quota reservations, recovery, trace, opt-in CLI and evaluation comparison. | 191 tests passed. Chrome verified both layouts with intercepted responses. Both evaluations scored 34/40 with zero detected violations. No live model verification. |
+| 2026-12-26 | OpenAI Codex | Replayed discovery and focus regressions, protected local searches, added per-message evidence and authenticated cart notifications. | 201 tests passed. Both offline runs scored 34/40. Chrome verified idle and focus counts, two layouts and cross-client updates. |
 
-The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. No model is called at runtime.
+The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. Model planning requires explicit server opt-in.

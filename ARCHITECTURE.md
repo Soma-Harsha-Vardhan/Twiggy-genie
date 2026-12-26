@@ -387,11 +387,11 @@ sequenceDiagram
   end
 ```
 
-1. `web/main.tsx` sends relative URLs and stores only a random public conversation ID in session storage. A tab refresh restores the current cart and can resume the last order. The HttpOnly cookie remains browser-managed. A BroadcastChannel sends change notices without profile or cart data. Other tabs reauthenticate and refresh on notice or focus.
+1. `web/main.tsx` sends relative URLs and stores only a random public conversation ID in session storage. A tab refresh restores the current cart and can resume the last order. The HttpOnly cookie remains browser-managed. BroadcastChannel carries account-change notices. Cart changes have a separate authenticated, version-only stream.
 2. `src/chat/http.ts` requires the normal Origin, authentication and CSRF checks. A same-origin browser on the local listener is accepted. Public hosting needs its exact HTTPS origin in `CORS_ORIGINS`. The conversation key combines the validated credential record ID with the tab ID. Two credentials for one person share persistent commerce state while keeping their prompts and approvals separate.
 3. `AuthService.delegate` generates a 30-second random bearer. Only MCP can resolve its digest back to the original credential record. Every MCP request rechecks the live user, token revocation, purpose and expiry. The client closes and deletes the grant in a finally block. No personal tokens are minted for browser turns. No raw token is put into the plan, event stream or browser JavaScript.
 4. `src/chat/client.ts` uses the actual socket port and a fixed loopback host. The request body, Host header and planner cannot choose a destination. Each turn has six tool calls at most, a 25-second deadline, a six-second connect timeout and an eight-second tool timeout. SSE sends start, tool start/finish, reply, choices, menu, cart, review, order and done events as applicable. Client disconnect cancels pending work. A completed database commit can outlive a disconnect, so the browser never retries an uncertain mutation.
-5. `src/chat/plan.ts` normalizes restricted English and Hinglish phrases into validated actions. Its injectable planner returns unknown data for Zod to check. Only local rules run today. The plan schema has no approval action. `agent.ts` stores the latest visible choices, clarification target, swap version and last order. It forwards applicable search limits when selecting a dish. A swap queries the current menu and eligible matches, filters to the same restaurant, then requires selection and a fresh version check. Final validation happens inside commerce transactions.
+5. `src/chat/plan.ts` normalizes English and Hinglish into validated actions. Local rules run first. The optional Phase 7.2 router can refine eligible searches. The plan schema has no approval action. `agent.ts` stores the latest visible choices, clarification target, swap version and last order. It forwards applicable search limits when selecting a dish. A swap queries the current menu and eligible matches, filters to the same restaurant, then requires selection and a fresh version check. Final validation happens inside commerce transactions.
 6. `src/chat/checkout.ts` is the only web component that supplies a confirmation secret to `place_order`. The browser receives a revision, amount, stage, quote and expiry. The exact button event must match the current revision, amount and stage. The server takes the pending secret out of circulation before awaiting placement. Text cannot approve. A second approval requires a new button and revision. Failed changes discard the previous approval. The existing transactional checks are authoritative even when another client edits the cart.
 7. A bounded `watch` response calls `track_order` up to five times, four seconds apart. The browser renews the read stream until cancellation or delivery. Each response sends the initial status and subsequent changes. The simulator advances on reads. There is no always-on worker.
 
@@ -444,15 +444,80 @@ The original estimate is placement time plus the quoted ETA. The accelerated due
 
 Future Genie Rescue incidents can be separate, timestamped order events with an optional revised estimate. Extend the validated tracking output and render a separate notification, retaining the original estimate and milestones. No incidents, GPS data or delivery partners are synthesized here.
 
-### Provider boundary
+## Cart synchronization
 
-Only local rules run. The injectable `Planner` returns untrusted data. An external candidate must validate as a search or the adapter path asks for clarification. A future asynchronous provider would need a verified free quota, server-only configuration, timeouts, a privacy review, deterministic fallback and regression comparisons. Keep every mutation and approval outside the model. No provider SDK or key is required today.
+```mermaid
+sequenceDiagram
+  participant Tab as Visible browser tab
+  participant API as Express
+  participant Other as Other assistant
+  participant DB as PostgreSQL
+  Tab->>API: GET /api/cart/events with session cookie
+  API->>DB: Read owner's version after subscribing
+  API-->>Tab: Current version via SSE
+  Tab->>API: Initial chat sync via view_cart
+  Other->>API: Authenticated MCP cart edit
+  API->>DB: Commit edit and increment version
+  API-->>Tab: New version only
+  alt Newer than local snapshot
+    Tab->>API: Chat sync via view_cart once idle
+  else Already reflected by a local action
+    Tab->>Tab: Skip duplicate read
+  end
+```
+
+`CommerceService.run` publishes a changed version after its own transaction commits. Reads, unchanged writes and failed checkouts do not publish. A caller supplying a transaction owns the commit and gets no live signal. The event stream sends no items, credentials or approval IDs. A 25-second keepalive comment uses no database or MCP call. The connection ends on revocation, expiry, disconnect or after five minutes for reauthentication. A reconnect reads the current version to recover missed events. Notifications are local to one server process. Multiple instances would need a shared notification channel for immediate updates.
+
+`web/cart-sync.ts` keeps the highest pending version while chat is busy. A fresh snapshot satisfies notifications for the same or older version. The browser closes its stream and pauses order watches while hidden. On return it subscribes again. Repeated window focus events do no work. A missing first event times out after ten seconds. Failed connections retry with backoff from five seconds to one minute, with fallback reads at most once a minute per visible subscription. No mutation is replayed. Manual refresh is still available. Unmount closes the subscription and aborts active requests.
+
+## Phase 7.2 planning boundary
+
+**Search scope.** `refinesSearch` separates an adjustment such as “under 200” from a new discovery such as “something spicy” or “mujhe kuch teekha”. Only an adjustment inherits the previous target, quantity, ranking and tighter limits. Each fresh search reapplies the authenticated profile. An empty dish name is valid. A schema-valid model clarification returns control to the original validated search, since the model sees only a subset of the constraints. Local ambiguity and safety failures still stop execution. A failed search clears the current list. A menu question and a cart-line question retain their own selection context. Stale button revisions cannot select from a newer page.
+
+**Per-turn evidence.** The planning receipt stays on its user message in the bounded in-memory feed. It identifies the accepted route, ordered provider attempts, elapsed planning time, reported tokens or unknown usage, and a safe reason when applicable. A fallback can therefore show Local rules after a Gemini attempt. Automatic cart and order reads increment a separate background counter. The trace contains foreground tool calls only. Neither automatic reads nor manual controls overwrite a message receipt.
+
+```mermaid
+flowchart TD
+  A[Authenticated chat event] --> B{Text message?}
+  B -->|No| C[Existing action and approval checks]
+  B -->|Yes| D[Discard old approval and parse locally]
+  D --> E{Eligible complex search?}
+  E -->|No or disabled| F[Local intent]
+  E -->|Yes| G[Minimize input and reserve capacity]
+  G --> H[Gemini]
+  H -->|Transient error| I[Groq if eligible]
+  G -->|Primary unavailable| I
+  I -->|Unavailable| F
+  H --> J[Strict schema and semantic checks]
+  I --> J
+  J -->|Refusal or invalid| K[Ask one local question]
+  J -->|Model requests clarification| F
+  J -->|Valid search| L[Merge with local constraints]
+  L --> M[Conversation]
+  F --> M
+  C --> M
+  M --> N[Authenticated MCP tools and commerce transactions]
+```
+
+**Who decides what?** `server.ts` creates one shared router per process. `app.ts` accepts an injected planner, defaulting to local rules in tests. `chat/http.ts` authenticates each turn, passes only the user ID for local quota accounting and a flag for earlier choices, and reports the plan via SSE. The existing conversation stays scoped to a token and tab. The model has no tool access. Its output cannot initiate an edit, preview, purchase, cancellation or approval.
+
+**What leaves the server?** `chat/intent.ts` reconstructs a short phrase using a closed food and preference vocabulary. It withholds numeric limits, diet, exclusions, location, IDs and profile details. Unknown words, unsupported syntax and sensitive requests stay local. At most 240 normalized input characters and 32 permitted words are considered. The adapter sends only a fixed instruction, schema and `{words, dish, followUp}`. It never receives menus, descriptions, chat history, session data or order records. The boolean allows a filter-only continuation. Actual references resolve against current server-side choices and cart versions.
+
+**How are suggestions checked?** Both adapters use the same strict Zod object with `kind`, `dish`, `rank` and `heat`. Dish text must match the locally extracted words. Sort and spice choices need evidence in those words. The server retains quantity, price boundaries, ETA, diet and allergens. It asks a local question on conflicts. `the second one` selects from the current list. `swap the paneer for something milder` requires a unique cart match or a numbered clarification. A swap proposal still requires selection and a version check.
+
+**Failure handling.** `chat/providers.ts` uses fixed HTTPS URLs, no redirects and one POST per attempt. `chat/router.ts` permits one attempt per provider, 3.5 seconds each, with a 7.1-second planning deadline inside the 25-second chat limit. Stop aborts pending work. Network failure, timeout, 429 or 5xx can use the other provider before any tool execution. A refusal ends the turn with clarification. Invalid output also asks locally and pauses that provider for five minutes. HTTP 401/403 disables the affected adapter until restart. Other transient failures pause it for a minute by default. Rate limits respect retry hints and reset durations, with a 24-hour fallback for daily exhaustion. One subsequent eligible request probes recovery. No background requests run.
+
+**Concurrency and observability.** The router synchronously reserves one attempt and 2,048 tokens against rolling provider limits before awaiting I/O. User limits count attempts across providers. Reported usage replaces the token reservation. Missing counts retain the reservation and appear as unknown. The SSE receipt carries only route, duration, attempted providers, attempt count, token count and a short reason. On shutdown, the server reports aggregate provider counts, reported usage, missing usage, timeouts, latency and fallbacks. No prompts or per-user metrics are logged. These counters reset on restart and cannot coordinate multiple replicas or enforce billing. The provider account settings remain the monetary boundary.
+
+**Checkout continuity.** A message invalidates the outstanding review before awaiting planning. Approvals bypass providers entirely. Only the explicit amount-bound action can use the private server-side confirmation. A failed or interrupted mutation is never retried automatically. Refresh cart or order status before deciding what to do next. SSE watches keep reading the persisted order independently of planner availability.
 
 ## Evaluation boundary and future work
 
 `scripts/eval-chat.ts` alone reads the official scenarios for this walkthrough. It requires a local `_test` database and creates a fresh evaluation identity for each scenario. The driver receives profile and text only, then follows the first suggestion through review. The independent scorer checks declared labels, totals, disallowed fields, approval sequencing and applicable expectations after execution. It records tool outcomes and durations without prompts, credentials, address or confirmation secrets. This is a local milestone check. It does not reproduce the organisers' evaluator.
 
-Future Genie Rescue can associate repeatable incident events with existing order IDs while preserving purchase snapshots and normal milestones. Substitutions need fresh approval. Preference inference, group ordering and a hosted model adapter remain future work.
+The evaluator blocks non-loopback fetches in both modes. Its simulated provider echoes the permitted dish with default heat and rank, without access to expected outcomes. Real opt-in CLI checks use synthetic requests only and never construct a commerce service.
+
+Future Genie Rescue can associate repeatable incident events with existing order IDs while preserving purchase snapshots and normal milestones. Substitutions need fresh approval. Preference inference, group ordering and incident processing remain future work.
 
 ## Trust boundaries
 
