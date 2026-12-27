@@ -4,6 +4,12 @@
 
 Phase 7 adds a React browser app and `POST /api/chat` alongside the existing 28 REST endpoints and eight `/mcp` tools. Express serves everything on one port. Prisma ORM 7 manages PostgreSQL storage. The offline JSON repository supports public catalogue operations only.
 
+## Phase 10.2 · Voice and shared expenses
+
+The audio worklet captures 16 kHz mono samples on a user gesture. Only an explicit transcription click sends PCM to authenticated `POST /api/voice`. The server checks origin and CSRF, limits input to 480,000 bytes, creates a WAV header and forwards it to Groq Whisper. The per-process limits are six attempts per IP per minute, two concurrent operations and 100 uploads per 24-hour window. The text response only populates the composer. The application stores neither the recording nor a voice history. `GET /api/voice` reports configuration without contacting the provider.
+
+Group transfer accepts an optional split method. Prices, membership and cart totals still come from the existing commerce service. A member sees the shared method at transfer. Equal splits allocate spare rupees in membership order starting with the host. The host's browser applies a breakdown only if its sum and cart revision match the authoritative cart. Splits, copied summaries and the local deadline helper never change purchase authorization.
+
 ## Phase 10 · Spending limits and shared outcomes
 
 ```mermaid
@@ -581,3 +587,7 @@ Future Genie Rescue can associate repeatable incident events with existing order
 | Filter each dish before grouping | Every result has at least one dish satisfying all constraints at once. | The application performs sorting and pagination in memory. |
 | Use real local records in tests | Verifies the exact competition IDs and data relationships | Tests require the official v1 files on each machine. |
 | Stream chat over authenticated POST | Progress and actual tool events reach the browser incrementally. | Short tracking streams poll the MCP tool and use additional database reads. |
+
+### Receipts and meal discovery
+
+The UI reads paginated order snapshots from the authenticated orders endpoint. Tracking stops at delivery or cancellation. The display of a tracker is separate from its status, so a later conversation can hide a receipt without deleting it. Price comparison matches a saved dish and kitchen on the current profile-filtered menu. Discovery uses up to 20 recent orders, including cancellations, and excludes size variants by name. Both paths submit only an explicit dish ID and quantity to the normal cart endpoint for revalidation. They never approve an order.

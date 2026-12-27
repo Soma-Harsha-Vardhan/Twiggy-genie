@@ -77,3 +77,18 @@ export async function stream(
     await reader.cancel();
   }
 }
+
+export async function transcribe(pcm:Int16Array,signal:AbortSignal){
+ const res=await fetch("/api/voice",{method:"POST",headers:{...headers(),"Content-Type":"application/octet-stream"},
+ body:new Uint8Array(pcm.buffer as ArrayBuffer,pcm.byteOffset,pcm.byteLength),signal:AbortSignal.any([signal,AbortSignal.timeout(16000)])});
+ const body=await res.json();
+ if(!res.ok)throw new Error(body.error?.message??"Try again.");
+ return body.data.text as string;
+}
+
+export async function orderPage<T>(page:number){
+ const path=page===1?"/api/orders":"/api/orders?page="+page+"&limit=20";
+ const res=await fetch(path,{headers:headers(),cache:"no-store",signal:AbortSignal.timeout(18000)});
+ if(!res.ok)throw new Error("Order history unavailable");
+ return await res.json() as {data:T[];pagination:{total:number;totalPages:number}};
+}

@@ -4,6 +4,20 @@ A solo project for the India AI Open, AI Engineer Round 2 competition. The goal 
 
 **Phase 7 adds a browser ordering assistant.** React and Express share one origin. The assistant calls the same [eight authenticated MCP tools](#phase-6-mcp-server) as external clients. Ordering is simulated. The deterministic planner uses no model, API key, paid hosting or external service. PostgreSQL is required for accounts, chat, MCP and checkout. JSON mode supports public catalogue browsing and search only.
 
+## Phase 10.3 · Previous orders and new suggestions
+
+- **Previous orders** or “show my previous orders” opens this account's receipts across cities, including cancellations. Quick demo profiles are temporary. Use the same registered account and site across visits.
+- **Check today’s price** compares each historical line with the current menu and cart limits. Add a line explicitly and review the new total before checkout.
+- **Try something new** skips recent dish names and portion variants. Use **Show different picks** to explore further. Completing or cancelling an order retires the full tracker. The next request clears the summary.
+
+## Phase 10.2 · Voice notes, shared totals and delivery time
+
+- **Record voice** works separately from browser dictation. Click **Start recording**, speak, check the input meter and stop within 15 seconds. **Play back** runs locally. **Transcribe with Groq** sends the clip through this server to Groq for transcription. Check the draft and press Send yourself. Closing the panel discards the local recording. Avoid including personal information. The older Dictate option uses your browser's speech service.
+- For server transcription, use HTTPS or localhost, a signed-in session, `LLM_ENABLED=true` and a server-side `GROQ_API_KEY` with speech access. Set `VOICE_ENABLED=false` to disable audio uploads. Usage may incur provider charges. No audio is stored by the application. If the meter stays flat, check site permissions, your system input device and the hardware mute switch.
+- **Split bill → Apply split** shows your share and everyone else's combined amount in the cart and review. The full order still needs approval and must fit the budget. A new cart revision or page reload discards this tab's split. **Copy breakdown** copies an itemized text summary without the invitation code or credentials.
+- **Groups** lets each member compare their pick with an equal share. Once everyone chooses, the host can select **By dish** or **Equally**, then **Use on transfer** and move the food to the cart. Guests see their share at transfer. Later personal edits do not revise that snapshot. No payments are collected.
+- Open **Will it arrive in time?** on the review card to compare estimated delivery with your next deadline in Indian time. This advisory check never authorizes an order or changes your delivery limits.
+
 ## Phase 10 · Try these first
 
 - **Genie** opens with a meal planner. Switch between breakfast, lunch, snacks, dinner and late night or let India time pick the window. Set portions and a time limit to compare speed, total price and rating across distinct dishes. Adding a timed pick applies its delivery limit to the cart.
@@ -939,5 +953,7 @@ Catalogue operations remain read-only. External clients use the same `/mcp` tool
 | 2026-12-26 | OpenAI Codex | Implemented Phase 9 navigation, quick demo, restaurant filters, collaborative orders, safety checks, evaluation replay, expanded AI routing and the separate Rescue simulator. | Verified against local PostgreSQL, a simulated provider and Chromium. No live keys used. |
 | 2026-12-26 | OpenAI Codex | Tested extra phrasings, group transfer after a concurrent edit, opt-in alternatives and six-city browsing. Refined request parsing and group messages. | 132 unit and 96 database tests passed locally. The original offline evaluations stayed at 34/40 with zero detected violations. |
 | 2026-12-27 | OpenAI Codex | Implemented Phase 10 spending limits, group fixes, navigation, conversational follow-ups, meal planner, split estimates, browser voice controls and randomized MCP rehearsals. | Isolated PostgreSQL, Chromium and offline evaluations. 135 unit and 121 database tests passed. No live provider calls. |
+| 2026-12-27 | OpenAI Codex | Phase 10.2 added consent-based audio transcription, share breakdowns and an arrival deadline check. | Local PostgreSQL, Chromium with test audio and a simulated transcript. Physical microphone and live transcription require a device check. |
 
 The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. Model planning requires explicit server opt-in.
+| 2026-12-27 | OpenAI Codex | Phase 10.3 added order lookup, price comparisons, fresh picks and conversational mealtime searches. | Regression tests cover meal parsing, cancellation and recommendation rotation. |

@@ -1,3 +1,4 @@
+import { voiceRoutes, type Transcribe } from "./voice.js";
 import { diningRoutes } from "./dining.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import cors from "cors";
@@ -16,6 +17,7 @@ import type { Router } from "./chat/router.js";
 import { resolve } from "node:path";
 
 interface AppOptions {
+  voice?: Transcribe | undefined;
   labDb?: PrismaClient | undefined;
   planner?: Router;
   commerce?: CommerceService;
@@ -40,6 +42,7 @@ export function createApp(repository: MenuRepository, options: AppOptions = {}) 
   app.use(routes(repository, options.auth));
   if (options.auth) app.use("/api", accountRoutes(options.auth, origins));
   if (options.auth && options.commerce) {
+    app.use("/api/voice", voiceRoutes(options.auth, origins, options.voice));
     app.use("/api/dining", diningRoutes(repository, options.auth, options.commerce, origins, options.labDb));
     app.use("/api", commerceRoutes(options.auth, options.commerce, origins));
     app.use("/api/chat", chatRoutes(options.auth, origins, options.planner));

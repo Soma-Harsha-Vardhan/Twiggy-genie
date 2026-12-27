@@ -1,15 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, type User } from "./api.js";
+import { api, orderPage, type User } from "./api.js";
 import type { Kitchens } from "../src/dining.js";
-type HistoryRow = {
-  id: string;
-  restaurant: { name: string };
-  createdAt: string;
-  payable: number;
-  items: { name: string; quantity: number }[];
-  status: string;
-  delivery: { etaMinutes: number };
-};
+import { NextMeal, type HistoryRow } from "./nextmeal.js";
+import type { Cart } from "../src/chat/contracts.js";
 const events = [
   "Dish unavailable",
   "Kitchen delay",
@@ -128,8 +121,8 @@ function Rescue() {
             </button>
           )}
           <p>
-            {incident === 0 ? "Same kitchen" : "Other kitchens"} · within {limit} min and ₹{original.price} · your
-            profile restrictions apply
+            {incident === 0 ? "Same kitchen" : "Other kitchens"} · within {limit} min and ₹{original.price} ·
+            your profile restrictions apply
           </p>
           {!replacements.length && <p>No eligible replacement. Your limits have been preserved.</p>}
           {replacements.map((d) => (
@@ -167,30 +160,54 @@ function Rescue() {
     </div>
   );
 }
-export function Orders({ track, user }: { track: (id: string) => void; user: User }) {
+export function Orders({
+  track,
+  user,
+  cart,
+  added,
+  explore,
+}: {
+  track: (id: string) => void;
+  user: User;
+  cart: Cart | undefined;
+  added: () => void;
+  explore: () => void;
+}) {
   const [list, setList] = useState<HistoryRow[]>();
   const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [rescue, setRescue] = useState(false);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [picked, pick] = useState("");
   useEffect(() => {
-    let alive = true;
+    if (rescue) return;
+    let alive = true,
+      reading = false;
     setError(false);
     setList(undefined);
-    const load = () =>
-      api<HistoryRow[]>("orders?page=" + page + "&limit=10")
-        .then((data) => {
-          if (alive) {
-            setList(data);
-            setError(false);
-          }
-        })
-        .catch(() => {
-          if (alive) setError(true);
-        });
-    if (!rescue) void load();
+    pick("");
+    async function load() {
+      if (reading || !alive) return;
+      reading = true;
+      try {
+        const result = await orderPage<HistoryRow>(page);
+        if (alive) {
+          setList(result.data);
+          setTotal(result.pagination.total);
+          setPages(result.pagination.totalPages);
+          setError(false);
+        }
+      } catch {
+        if (alive) setError(true);
+      } finally {
+        reading = false;
+      }
+    }
+    void load();
     const timer = setInterval(() => {
-      if (!document.hidden && !rescue) void load();
+      if (!document.hidden) void load();
     }, 15000);
     return () => {
       alive = false;
@@ -222,42 +239,75 @@ export function Orders({ track, user }: { track: (id: string) => void; user: Use
         <Rescue />
       ) : (
         <>
+          <div className="row wrap">
+            <h2>Previous orders {list ? "· " + total : ""}</h2>
+            <button className="quiet" onClick={explore}>
+              Try something new
+            </button>
+          </div>
           <p>
-            Simulated orders · {user.accountType === "evaluation" ? "Current demo" : "Your account"} · Updates
-            every 15 seconds
+            {user.accountType === "evaluation"
+              ? "Quick demo only shows this session. Sign in to the same registered account to see past visits."
+              : "All cities · Orders placed by this account, including cancellations."}{" "}
+            Group purchases appear under the host.
           </p>
-          {error ? (
-            <button onClick={() => setRefresh(refresh + 1)}>History unavailable · Retry</button>
-          ) : !list ? (
-            <p>Loading…</p>
+          {error && <button onClick={() => setRefresh(refresh + 1)}>History unavailable · Retry</button>}
+          {!list ? (
+            !error && <p>Loading…</p>
           ) : !list.length ? (
             <div className="sheet">
-              <h2>{page === 1 ? "No orders yet" : "End of history"}</h2>
-              <p>Confirmed checkouts appear here.</p>
+              <h2>No confirmed orders yet</h2>
+              <p>A preview alone does not place an order. Check that you’re using the same account and site.</p>
             </div>
           ) : (
             list.map((order) => (
-              <div className="sheet" key={order.id}>
+              <article className="sheet saved-order" key={order.id}>
                 <div className="row wrap">
                   <h2>{order.restaurant.name}</h2>
                   <strong>{order.status.replaceAll("_", " ")}</strong>
                 </div>
-                <div>{order.items.map((d) => d.quantity + " × " + d.name).join(" · ")}</div>
-                <p>
-                  {new Date(order.createdAt).toLocaleString()} · Original ETA {order.delivery.etaMinutes} min
-                </p>
-                <div className="row">
-                  <b>₹{order.payable}</b>
-                  <button className="quiet" onClick={() => track(order.id)}>
-                    View timeline →
+                <small>
+                  {order.restaurant.city} ·{" "}
+                  {new Date(order.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · #
+                  {order.id.slice(0, 8)}
+                </small>
+                {order.items.map((d) => (
+                  <div className="row" key={d.dishId}>
+                    <span>
+                      {d.quantity} × {d.name}
+                    </span>
+                    <b>₹{d.lineTotal}</b>
+                  </div>
+                ))}
+                <details>
+                  <summary>Receipt & timeline · ₹{order.payable}</summary>
+                  <small>Original delivery estimate · {order.delivery.etaMinutes} min</small>
+                  {order.timeline.map((row) => (
+                    <div className="row" key={row.status}>
+                      <small>{row.status.replaceAll("_", " ")}</small>
+                      <small>
+                        {new Date(row.occurredAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+                      </small>
+                    </div>
+                  ))}
+                </details>
+                <div className="row wrap">
+                  <button className="quiet" onClick={() => pick(picked === order.id ? "" : order.id)}>
+                    Check today’s price
                   </button>
+                  {!["DELIVERED", "CANCELLED"].includes(order.status) && (
+                    <button onClick={() => track(order.id)}>Track live →</button>
+                  )}
                 </div>
-              </div>
+                {picked === order.id && (
+                  <NextMeal old={order} cart={cart} added={added} close={() => pick("")} />
+                )}
+              </article>
             ))
           )}
           <div className="row">
             {page > 1 && <button onClick={() => setPage(page - 1)}>← Previous</button>}
-            {list?.length === 10 && <button onClick={() => setPage(page + 1)}>Next →</button>}
+            {page < pages && <button onClick={() => setPage(page + 1)}>Next →</button>}
           </div>
         </>
       )}

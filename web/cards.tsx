@@ -1,3 +1,5 @@
+import {Arrival} from "./arrival.js";
+import {ShareSummary,type Bill} from "./bill.js";
 import type { Action, Cart, Review } from "../src/chat/contracts.js";
 
 export type Send = (a: Action) => void;
@@ -28,13 +30,15 @@ export function Basket({ cart, send }: { cart: Cart | undefined; send: Send }) {
   </>;
 }
 
-export function Quote({ view, send }: { view: Review; send: Send }) {
+export function Quote({ view, send, bill }: { view: Review; send: Send; bill:Bill|undefined }) {
   const { cart, stage, revision, expiresAt } = view;
   return <article className="quote">
     <small>{stage === 2 ? "Second approval required" : view.requiresSecondConfirmation ? "Review · 1 of 2 approvals" : "Review simulated order"}</small>
     <h3>{cart.restaurant?.name}</h3>
     {cart.items.map(l => <div key={l.dishId} className="row">{l.quantity} × {l.name}<b>₹{l.lineTotal}</b></div>)}
     <div className="row total"><b>Payable ₹{cart.payable}</b>{cart.delivery.etaMinutes} min</div>
+    <Arrival minutes={cart.delivery.etaMinutes}/>
+    {bill&&<ShareSummary bill={bill}/>}
     <p>Expires at {new Date(expiresAt).toLocaleTimeString()}. No real payment.</p>
     <div className="row"><button onClick={() => send({ kind: "decline" })}>Decline</button>
       <button className="primary" onClick={() => send({ kind: "approve", revision, stage, amount: cart.payable })}>

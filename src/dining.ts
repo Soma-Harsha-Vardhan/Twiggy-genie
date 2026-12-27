@@ -55,7 +55,7 @@ const command = z.discriminatedUnion("kind", [
     dishId: dishId.nullable(),
     quantity: z.int().min(1).max(10),
   }),
-  z.strictObject({ kind: z.literal("transfer"), code, version: z.int().nonnegative() }),
+  z.strictObject({ kind: z.literal("transfer"), code, version: z.int().nonnegative(), split: z.enum(["equal","picks"]).optional() }),
   z.strictObject({ kind: z.enum(["read", "leave"]), code }),
 ]);
 function rules(p: Pick<Profile, "city" | "diet" | "allergens" | "budget">) {
@@ -72,6 +72,7 @@ type Room = {
   version: number;
   dishes: Dish[];
   transferred?: number;
+  split?: "equal" | "picks";
   outcome?: string;
   status: "open" | "busy" | "sent";
 };
@@ -95,6 +96,8 @@ function present(room: Room, user: string) {
     restaurant: room.venue.name,
     restaurantId: room.venue.id,
     expires: room.expires,
+    split: room.split,
+    transferredVersion: room.host === user ? room.transferred : undefined,
     outcome: room.outcome ?? "REVIEW",
     eligible: room.dishes
       .filter((d) =>
@@ -297,6 +300,7 @@ export function diningRoutes(
       try {
         const moved = await service.cart(identity, { kind: "group", ...selection });
         room.transferred = moved.cartVersion;
+        if (action.split && room.members.size>1) room.split=action.split;
         room.status = "sent";
         room.version++;
       } catch (error) {

@@ -1,8 +1,9 @@
+import {Recorder} from "./recorder.js";
 import { useState, useEffect, useRef } from "react";
 import { api } from "./api.js";
 import type { Kitchens } from "../src/dining.js";
 import type { Cart } from "../src/chat/contracts.js";
-import { mealAt, periods, shortlist, shares, type Period } from "./daypart.js";
+import { mealAt, periods, shortlist,  type Period } from "./daypart.js";
 
 export function MealBoard({ cart, imported }: { cart: Cart | undefined; imported: () => void }) {
   const [now, setNow] = useState(() => new Date());
@@ -148,44 +149,6 @@ export function MealBoard({ cart, imported }: { cart: Cart | undefined; imported
   );
 }
 
-export function Split({
-  total,
-  people = 2,
-  group = false,
-}: {
-  total: number;
-  people?: number;
-  group?: boolean;
-}) {
-  const [custom, setCustom] = useState<number>();
-  const count = custom ?? Math.max(2, Math.min(12, people));
-  if (!total) return <small className="split empty">Split bill · Add an item to calculate shares</small>;
-  const parts = shares(total, count);
-  const remainder = total % count;
-  return (
-    <details className="split">
-      <summary>
-        Split {group ? "group " : ""}bill · ₹{total} ÷ {count} people
-      </summary>
-      <div className="row">
-        <button aria-label="One less person" disabled={count <= 2} onClick={() => setCustom(count - 1)}>
-          −
-        </button>
-        <b>{count} people</b>
-        <button aria-label="One more person" disabled={count >= 12} onClick={() => setCustom(count + 1)}>
-          +
-        </button>
-      </div>
-      <p>
-        {remainder
-          ? remainder + " × ₹" + parts[0] + " and " + (count - remainder) + " × ₹" + parts.at(-1)
-          : "₹" + parts[0] + " each"}
-      </p>
-      <small>Estimate only · No payment collected</small>
-    </details>
-  );
-}
-
 type Recognition = {
   lang: string;
   start: () => void;
@@ -266,7 +229,7 @@ export function Voice({
         NotFoundError: "No microphone detected. Connect a microphone.",
         NotReadableError: "Microphone busy. Close other recording apps.",
         "no-speech": "No speech detected. Try again.",
-        network: "Speech service unreachable.",
+        network: "Speech service unreachable. Try Record voice.",
         "service-not-allowed": "Browser speech recognition is blocked.",
       };
       finish((errors[code] ?? "Speech recognition unavailable.") + " " + fallback);
@@ -315,6 +278,7 @@ export function Voice({
   }
   return (
     <div className="voice-tools">
+      <Recorder write={write} disabled={busy||recording||!!draft}/>
       {
         <button
           type="button"

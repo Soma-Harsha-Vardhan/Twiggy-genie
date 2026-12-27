@@ -4,7 +4,7 @@ import { api, type User } from "./api.js";
 import { Icon } from "./icons.js";
 import { Groups } from "./groups.js";
 
-type Props = { user: User; imported: () => void; full: boolean };
+type Props = { user: User; imported: (bill?: import("./bill.js").Bill) => void; full: boolean };
 type Meal = Kitchens[number]["dishes"][number];
 function Browse({ menu, user, imported }: { menu: Kitchens; user: User; imported: () => void }) {
   const [q, setQ] = useState("");

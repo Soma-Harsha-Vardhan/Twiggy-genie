@@ -1,4 +1,5 @@
-import { MealBoard, Split, Voice } from "./extras.js";
+import { BillEditor, validBill, type Bill } from "./bill.js";
+import { MealBoard, Voice } from "./extras.js";
 import { DecisionPanel, SavingsPanel } from "./decisions.js";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -13,6 +14,7 @@ import { Tracking } from "./tracking.js";
 import { latestOrder } from "./timeline.js";
 import { Dining } from "./dining.js";
 import { Evals, Lab } from "./evals.js";
+import {NextMeal} from "./nextmeal.js";
 import { Orders } from "./orders.js";
 import { Icon, pages, type Page } from "./icons.js";
 import { Plate } from "./plate.js";
@@ -37,14 +39,21 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
   });
   const [page,setPage]=useState<Page>(location.hash.startsWith("#join=")?"Groups":"Genie");
   const [preferAI,setPreferAI]=useState(true);
-  function imported(){
+  const [allocation, allocate]=useState<Bill>();
+  function imported(bill?:Bill){
+    showNew(false);
+    setPanel("closed");
+    if(bill)allocate(bill);
     setReview(null);setActiveList("");
     if(page==="Groups"){setPage("Genie");setMobile(window.innerWidth<=800)}
     void send({kind:"sync",cartOnly:true}, true);
   }
   const [messages, setMessages] = useState<Message[]>([]);
   const [cart, setCart] = useState<Cart>();
+  const split=cart&&validBill(allocation,cart.cartVersion,cart.payable);
   const [review, setReview] = useState<Review | null>(null);
+  const [panel,setPanel] = useState<"full"|"closed">("closed");
+  const [discover,showNew]=useState(false);
   const [order, setOrder] = useState<Order>();
   const [trace, setTrace] = useState<Trace[]>([]);
   const [planning,setPlanning] = useState<Planning>();
@@ -100,6 +109,13 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
 
   async function send(action: Action, automatic = false) {
     if (active.current) return;
+    if(action.kind==="message"&&/^(?:(?:show|see|view|open|where are|list)(?: me)? )?(?:my )?(?:previous orders?|past orders?|last orders?|order history|orders)[?!. ]*$/i.test(action.text.trim())){
+      setPage("Orders");setMobile(false);setDraft("");return;
+    }
+    if(action.kind!=="sync"){
+      showNew(false);
+      setPanel("closed");
+    }
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
@@ -114,7 +130,10 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     }
     try {
       await stream(conversation, action, controller.signal, event => {
-        if (!controller.signal.aborted) receive(event, automatic);
+        if (controller.signal.aborted) return;
+        if (!automatic && event.type === "order" && (action.kind !== "message"
+          || /^(track|cancel|where is my order|order status)/i.test(action.text.trim()))) setPanel("full");
+        receive(event, automatic);
       });
     } catch {
       if (controller.signal.aborted && automatic) return;
@@ -154,7 +173,8 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     const feed = end.current?.closest(".feed");
     if (!feed || page!=="Genie") return;
     if(!messages.length&&!order&&!review){feed.scrollTop=0;return}
-    if(order&&!review&&messages.length===0){feed.querySelector(".tracking")?.scrollIntoView();return}
+    if(discover){feed.querySelector(".next-meal")?.scrollIntoView({block:"start"});return}
+    if(order&&!review&&panel==="full"){const card=feed.querySelector(".tracking, .finished");if(card){card.scrollIntoView({block:"start"});return}}
     const target = review ? feed.querySelector(".quote") : last?.type === "choices"
       ? Array.from(feed.querySelectorAll(".options")).at(-1)?.previousElementSibling
       : last?.type === "reply" && last.code === "PLACED" ? feed.querySelector(".tracking") : null;
@@ -164,7 +184,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     } else if (target) target.scrollIntoView({ block: "start" });
     else if (last && order) Array.from(feed.querySelectorAll(".bubble")).at(-1)?.scrollIntoView({ block: "nearest" });
     else end.current?.scrollIntoView({ block: "end" });
-  }, [messages, review, order?.orderId,page]);
+  }, [messages, review, order?.orderId,order?.status==="DELIVERED",page,discover,panel]);
   useEffect(() => {
     if (!review) return;
     const timer = setTimeout(() => { setReview(null); setError("Review expired. Request a fresh one."); },
@@ -194,6 +214,8 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     return () => controller.abort();
   }, [id, terminal, paused, visible]);
 
+  const showOrders=()=>{setPage("Orders");setMobile(false)};
+  const explore=()=>{setReview(null);setPanel("closed");showNew(true);setMobile(false);setPage("Genie")};
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   return <main className="workspace">
     <header><Logo/><nav aria-label="Main">{pages.map(item=><button key={item} aria-label={item} aria-current={page===item?"page":undefined} onClick={()=>{setPage(item);setMobile(false)}}><Icon name={item}/><span>{item}</span></button>)}</nav><div className="actions">
@@ -205,11 +227,11 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     <div className={"layout"+((page==="Evals"||page==="AI Safety Lab")?" report":"")}>
       {page==="AI Safety Lab"&&<section className="page evals"><Lab/></section>}
       {page==="Evals"&&<Evals/>}
-      {page==="Orders"&&<Orders user={user} track={orderId=>{setOrder(undefined);void send({kind:"track",orderId})}}/>}
+      {page==="Orders"&&<Orders user={user} cart={cart} added={imported} explore={explore} track={orderId=>{setOrder(undefined);void send({kind:"track",orderId})}}/>}
       {(page==="Browse"||page==="Groups")&&<Dining groups={page==="Groups"} user={user} full={count>0} imported={imported}/>}
       <section className="chat" hidden={page!=="Genie"}>
         <div className="feed" aria-live="polite">
-          {!messages.length&&!order&&!review&&<div className="greeting">
+          {!discover&&!messages.length&&(!order||panel==="closed")&&!review&&<div className="greeting">
             <div className="hero"><div><div className="eyebrow">Your table in {user.profile.city}</div>
             <h1>What's cooking{user.accountType==="evaluation"?"":","}<br/><i>{user.accountType==="evaluation"?"today":user.name.split(" ")[0]}?</i></h1>
             <p>Tell me what you’re craving. I’ll check the menu, price and delivery time.</p></div>
@@ -239,13 +261,23 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
                     <button onClick={() => send({ kind: "message", text: "something cheaper" })}>Find cheaper</button></div>}
               </div>;
             })}
-            {review && <Quote view={review} send={send}/>}
-            {order && <Tracking key={order.orderId} order={order} send={send} paused={paused} offset={clockOffset.current}/>}
+            {review && <Quote view={review} send={send} bill={validBill(split,review.cart.cartVersion,review.cart.payable)}/>}
+            {order&&panel==="full"&&!terminal&&<Tracking key={order.orderId} order={order} send={send} paused={paused} offset={clockOffset.current}/>}
+            {order&&terminal&&panel==="full"&&!review&&<div className="finished">
+              <b>{order.status==="DELIVERED"?"Delivered":"Cancelled"} · {order.restaurant.name} · ₹{order.payable}</b>
+              <div className="row wrap"><button onClick={showOrders}>View receipt</button><button onClick={explore}>Try something new</button><button onClick={()=>setPanel("closed")}>Dismiss</button></div>
+            </div>}
+            {discover&&!review&&<NextMeal cart={cart} added={imported} exclude={order?.items.map(i=>i.name)??[]} close={()=>showNew(false)}/>}
           </fieldset>
           <div ref={end}/>
         </div>
         <div className="dock">
           {error && <p role="alert">{error}</p>}
+          <div className="memory-actions">
+          {order&&!terminal&&panel!=="full"&&<button disabled={busy} onClick={()=>{setPanel("full");requestAnimationFrame(()=>end.current?.scrollIntoView())}}>Track · {order.status.replaceAll("_"," ")}</button>}
+          <button disabled={busy} onClick={showOrders}>Previous orders</button>
+          {!review&&!discover&&!(terminal&&panel==="full")&&<button disabled={busy} onClick={explore}>Try something new</button>}
+          </div>
           <Activity trace={trace} busy={busy} planning={planning} background={background}/>
           {page==="Genie"&&<Voice busy={busy} write={setDraft} draft={draft} reply={messages.slice().reverse().find(m=>m.type==="reply")?.text??""}/>}
           <form className="compose" onSubmit={e => { e.preventDefault(); if (draft.trim()) void send({ kind: "message", text: draft.trim() }); }}>
@@ -267,7 +299,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
         <p className="restrictions">{user.profile.diet} · {user.profile.allergens.length ? "No " + user.profile.allergens.join(", ") : "No exclusions"}</p>
         <fieldset disabled={busy}><Basket cart={cart} send={send}/></fieldset>
         <div className="balance">
-          <Split total={cart?.payable ?? 0}/>
+          {cart&&<BillEditor key={cart.cartVersion} version={cart.cartVersion} total={cart.payable} seats={split?.seats??[]} applied={split} onChange={allocate}/>}
           <Budget cart={cart} saved={user.profile.budget}/>
           {cart?.safety.allowed && <button className="save-check" disabled={busy} onClick={() => send({ kind: "savings" })}>Check cart savings</button>}
           <button className="primary" disabled={busy || !cart?.safety.allowed} onClick={() => send({ kind: "review" })}>Review order →</button>

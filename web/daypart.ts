@@ -22,10 +22,10 @@ const fits: Record<Period, RegExp> = {
   Dinner: /biryani|curry|paneer|chicken|dal|noodles|manchurian/i,
   "Late night": /roll|noodles|dosa|khichdi|rice|idli/i,
 };
-export function shortlist(menu: Kitchens, period: Period, cart: Cart, portions: number, minutes: number) {
+export function eligibleDishes(menu: Kitchens, cart: Cart, portions: number, minutes = Infinity) {
   const f = cart.constraints;
   if (cart.delivery.etaMinutes > minutes || cart.exceeded) return [];
-  const rows = menu
+  return menu
     .filter((k) => k.open && (!cart.restaurant || k.id === cart.restaurant.id))
     .flatMap((k) =>
       k.dishes
@@ -45,11 +45,15 @@ export function shortlist(menu: Kitchens, period: Period, cart: Cart, portions: 
         )
         .map((d) => ({
           ...d,
-          venue: k.name,
+          venue: k.name, venueId:k.id, cuisine:k.cuisine,
           total: d.price * portions,
           eta: Math.max(d.eta, cart.delivery.etaMinutes),
         })),
     );
+}
+
+export function shortlist(menu: Kitchens, period: Period, cart: Cart, portions: number, minutes: number) {
+  const rows=eligibleDishes(menu,cart,portions,minutes);
   const preferred = rows.filter((r) => fits[period].test(r.name));
   const pool = preferred.length ? preferred : rows;
   const seen = new Set<string>();

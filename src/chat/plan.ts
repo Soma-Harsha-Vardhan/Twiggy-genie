@@ -83,6 +83,10 @@ function rules(raw: string): unknown {
   text = searchText.replace(/^(?:(?:hey|hi|hello)(?: genie)?|genie)[, ]+/, "");
   const meal = text.match(/\b(?:breakfast|lunch|dinner|evening snack|snack|late night)\b/);
   if(meal) {
+    text = text.replace(/^(?:(?:it's|its|it is|time for)\s+)?(?:breakfast|lunch|dinner|evening snack|snack|late night)\b(?:\s*time\b)?(?:\s+(?:now|already|today))?[, ]*/, "")
+      .replace(/^(?:i(?:'m| am) hungry|i(?:'m| am) starving|(?:it's|its|it is) time for)[, ]+/, "")
+      .replace(/\b(?:right now|now|something good|something tasty|something nice|something delicious)\b/g, " ")
+      .replace(/\s+/g," ").trim();
     text=text.replace(/^(?:what (?:do you recommend|should i (?:eat|have|get)|can i (?:get|eat|order))|(?:can you |please )?(?:recommend|suggest)(?: me)?)\s+/,"")
       .replace(/\b(?:for |at )?(?:breakfast|lunch|dinner|evening snack|snack|late night)\b/g," ")
       .replace(/\b(?:ideas|recommendations|today|today's)\b/g," ").trim();

@@ -369,3 +369,33 @@
 .split.empty { display:block; text-align:center; font-size:.8rem; color:#794421; padding:7px; }
 .voice-tools small { overflow-wrap:anywhere; }
 @media(max-width:600px) { .voice-tools small { min-width:125px; font-size:.73rem; } }
+.voice-tools .recorder {background:#fff0e1; border:1px solid #f4ceb0; padding:5px 10px}
+.voice-tools .record-panel button {font-size:.9rem;padding:9px 13px}
+.record-panel progress{width:75%;height:14px;accent-color:#197358}
+.record-panel small{display:block;margin-top:12px}
+.share-summary{background:#eaf3ed;border-left:3px solid #286447;border-radius:8px;padding:9px 12px;margin:10px 0;color:#143f2d}
+.share-summary small,.split small{display:block;line-height:1.35;margin-top:5px}
+.split .seat-list{max-height:132px;overflow:auto;margin:6px 0}
+.split .seat-list .row{padding:4px 1px;border-bottom:1px solid #e3dbce}
+.split button{font-size:.82rem;padding:6px 9px}
+.split button[aria-pressed=true]{background:#22232c;color:white;border-radius:9px}
+.split textarea{width:100%;min-height:6rem}
+.arrive{font-size:.9rem;padding:12px 0}
+.arrive summary{font-weight:600;cursor:pointer;color:#984013}
+.arrive details{margin:6px 0 0}
+.arrive input{max-width:165px;margin:5px 0}
+.arrive [role=status]{color:#146349;font-weight:650}
+.arrive .late[role=status]{color:#9a3317}
+.quote .share-summary small,.quote .arrive small{font-weight:400;color:#48574d;letter-spacing:0}
+.voice-tools .record-panel p{margin:12px 0}
+.voice-tools .recorder{border-radius:10px}
+.memory-actions,.finished .row{display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap}
+.memory-actions button,.finished button{font-size:.82rem;padding:5px 0;color:#8d370c}
+.finished,.next-meal{padding:15px 18px;margin:12px 0;border-radius:16px;background:#fff;border:1px solid var(--rule)}
+.finished{background:#eaf3ed;color:#25402b}
+.next-meal h3{font-size:1.35rem}
+.next-meal p,.saved-order small{font-size:.84rem;color:#695b50}
+.saved-order .row{gap:8px;margin:7px 0}
+.saved-order summary{cursor:pointer;color:#8d370c;font-weight:650}
+.saved-order .next-meal{background:#faf7f2}
+@media(max-width:600px){.memory-actions{gap:8px}.memory-actions button{font-size:.76rem}.next-meal{padding:11px}.next-meal .meal-deck{max-width:100%}}

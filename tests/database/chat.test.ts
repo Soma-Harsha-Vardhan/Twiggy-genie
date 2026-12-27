@@ -661,3 +661,19 @@ scenario("Whats this explains the cancelled order without repeating checkout", a
   assert.match(detail.events.find((e) => e.type === "reply")!.text, /cancelled/i);
   assert.equal(detail.cart?.items.length, 0);
 });
+
+scenario("a fresh lunch request after cancellation finds meals without starting another checkout", async () => {
+  const a = await user({ city: "Hyderabad", diet: "nonveg", budget: 300, allergens: [] });
+  const prompt = "its lunch time now find me something good for lunch";
+  const picks = (await a.send(prompt)).choices!;
+  assert.ok(picks.items.length);
+  await a.send({ kind: "select", revision: picks.revision, index: 1 });
+  const review = (await a.send("review")).review!;
+  const placed = (await a.send(approve(review))).order!;
+  assert.equal((await a.send({ kind: "cancel", orderId: placed.orderId })).order?.status, "CANCELLED");
+  const next = await a.send(prompt);
+  assert.ok(next.choices?.items.length);
+  assert.ok(next.choices.items.every(item => item.totalPrice <= 300));
+  assert.equal(next.review, null);
+  assert.equal((await a.send({ kind: "sync", cartOnly: true })).cart?.items.length, 0);
+});

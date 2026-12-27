@@ -1,4 +1,5 @@
-import { Split } from "./extras.js";
+import { shares } from "./daypart.js";
+import { BillEditor, groupSeats, validBill, type Bill } from "./bill.js";
 import { useEffect, useRef, useState } from "react";
 import { api, type User } from "./api.js";
 import type { Group, Kitchens } from "../src/dining.js";
@@ -11,7 +12,7 @@ export function Groups({
 }: {
   menu: Kitchens;
   user: User;
-  imported: () => void;
+  imported: (bill?: Bill) => void;
   full: boolean;
 }) {
   const kitchens = menu
@@ -27,6 +28,7 @@ export function Groups({
   );
   const stored = "room-" + user.id;
   const [room, setRoom] = useState<Group>();
+  const [allocation, allocate] = useState<Bill>();
   const [dish, setDish] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -35,6 +37,7 @@ export function Groups({
   const [copied, setCopied] = useState(false);
   const seq = useRef(0);
   const reading = useRef(false);
+  const myPick = room?.members.find((m) => m.me)?.item;
   const venue = kitchens.find((k) => k.id === room?.restaurantId);
   async function command(body: { kind: string; [key: string]: unknown }) {
     const n = ++seq.current;
@@ -45,7 +48,17 @@ export function Groups({
       setError("");
     }
     try {
-      const next = await api<Group | null>("dining/groups", body);
+      const selected = room && validBill(allocation, room.version, room.total);
+      const split =
+        selected?.count === 0
+          ? "picks"
+          : selected && selected.count === room?.members.length
+            ? "equal"
+            : undefined;
+      const next = await api<Group | null>(
+        "dining/groups",
+        body.kind === "transfer" ? { ...body, split } : body,
+      );
       if (n !== seq.current) return;
       if (location.hash.startsWith("#join=") && body.kind === "join")
         history.replaceState(null, "", location.pathname);
@@ -58,7 +71,14 @@ export function Groups({
       setReadError("");
       setDish((old) => (next.eligible.includes(old) ? old : ""));
       setRoom(next);
-      if (body.kind === "transfer") imported();
+      if (body.kind === "transfer") {
+        const bill = validBill(allocation, Number(body.version), next.total);
+        imported(
+          bill && next.transferredVersion !== undefined
+            ? { ...bill, version: next.transferredVersion }
+            : undefined,
+        );
+      }
     } catch (e) {
       if (n === seq.current) {
         const message = e instanceof Error ? e.message : "Could not update room.";
@@ -89,6 +109,7 @@ export function Groups({
   const invite = location.origin + "/#join=" + room?.code;
   const close = () => {
     setBusy(false);
+    allocate(undefined);
     setRoom(undefined);
     sessionStorage.removeItem(stored);
     setCode("");
@@ -235,7 +256,40 @@ export function Groups({
                 ₹{room.total} of ₹{room.limit}
               </strong>
             </div>
-            {room.total > 0 && <Split total={room.total} people={room.members.length} group/>}
+            {room.members.length > 1 && room.total > 0 && room.outcome !== "CHANGED" && (
+              <div className="share-summary">
+                <b>{room.split ? "Your share at transfer" : "Compare your share"}</b>
+                {room.split !== "equal" && (
+                  <div className="row">
+                    By dish <strong>₹{myPick ? myPick.price * myPick.quantity : 0}</strong>
+                  </div>
+                )}
+                {room.split !== "picks" && (
+                  <div className="row">
+                    Equal split{" "}
+                    <strong>
+                      ₹{shares(room.total, room.members.length)[room.members.findIndex((m) => m.me)]}
+                    </strong>
+                  </div>
+                )}
+                <small>
+                  {room.split
+                    ? "Snapshot only · No payment collected."
+                    : "Based on picks so far · No payment collected."}
+                </small>
+              </div>
+            )}
+            {room.total > 0 && room.status === "open" && room.host && (
+              <BillEditor
+                key={room.code + room.version}
+                group
+                seats={groupSeats(room)}
+                total={room.total}
+                version={room.version}
+                applied={validBill(allocation, room.version, room.total)}
+                onChange={allocate}
+              />
+            )}
             {room.status === "open" && (
               <div className="sheet">
                 <small>

@@ -21,6 +21,7 @@ test("Dining and rollback sandbox", { skip: !local }, async (t) => {
   const app = createApp(createPostgresRepository(db), {
     auth,
     labDb: db,
+    voice: async () => 'two dosas',
     commerce: new CommerceService(db),
     log: () => {},
   });
@@ -38,6 +39,15 @@ test("Dining and rollback sandbox", { skip: !local }, async (t) => {
       .set("Authorization", who);
   const post = (body: object, who = a) =>
     request(app).post("/api/dining/groups").set("Authorization", who).send(body);
+  await t.test("voice requires a session, rejects oversized input and leaves the cart empty",async()=>{
+    const send=()=>request(app).post("/api/voice").set("Content-Type","application/octet-stream");
+    await send().send(Buffer.alloc(32000)).expect(401);
+    await send().set("Authorization",a).send(Buffer.alloc(480002)).expect(413);
+    await send().set("Authorization",a).send(Buffer.alloc(12000)).expect(400);
+    const reply=await send().set("Authorization",a).send(Buffer.alloc(32000)).expect(200);
+    assert.equal(reply.body.data.text,"two dosas");
+    assert.equal((await get("cart")).body.data.payable,0);
+  });
   await request(app).get("/api/dining/browse").expect(401);
   const menu: Kitchens = (await get("dining/browse").expect(200)).body.data;
   assert.equal(menu.length, 20);
@@ -118,7 +128,11 @@ test("Dining and rollback sandbox", { skip: !local }, async (t) => {
     await post(save, guest).expect(200);
     const ready = await read(host);
     assert.equal(ready.total, 572);
-    await post({ kind: "transfer", code: key, version: ready.version }, host).expect(200);
+    await post({ kind: "transfer", code: key, version: ready.version, split:"picks" }, host).expect(200);
+    const snapshot=await read();
+    assert.equal(snapshot.split,"picks");
+    assert(!Object.hasOwn(snapshot,"transferredVersion"));
+    assert.equal(typeof (await read(host)).transferredVersion,"number");
     assert.equal((await read()).outcome, "REVIEW");
     const quote = (await req("orders/preview").expect(200)).body.data;
     const order = (await req("orders/place", { confirmationId: quote.confirmationId }).expect(201)).body.data;
