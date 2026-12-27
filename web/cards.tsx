@@ -17,7 +17,9 @@ export function Basket({ cart, send }: { cart: Cart | undefined; send: Send }) {
       <article key={dishId} className="line">
         <div className="row"><b>{i + 1}. {name}</b><strong>₹{lineTotal}</strong></div>
         <div className="row"><div className="step">
-          <button aria-label={"Decrease " + name} disabled={quantity === 1} onClick={() => send({ kind: "set", dishId, quantity: quantity - 1 })}>−</button>
+          <button aria-label={(quantity === 1 ? "Remove last portion of " : "Decrease ") + name}
+            title={quantity === 1 ? "Remove this dish" : "Decrease quantity"}
+            onClick={() => send(quantity === 1 ? { kind: "remove", dishId } : { kind: "set", dishId, quantity: quantity - 1 })}>−</button>
           {quantity}
           <button aria-label={"Increase " + name} disabled={quantity >= 20} onClick={() => send({ kind: "set", dishId, quantity: quantity + 1 })}>+</button></div>
           <button onClick={() => send({ kind: "remove", dishId })}>Remove</button></div>

@@ -16,7 +16,7 @@ import { latestOrder } from "./timeline.js";
 import { Dining } from "./dining.js";
 import { Evals, Lab } from "./evals.js";
 import {NextMeal} from "./nextmeal.js";
-import { Orders } from "./orders.js";
+import { Orders, Rescue } from "./orders.js";
 import { Icon, pages, type Page } from "./icons.js";
 import { Plate } from "./plate.js";
 import "./style.css";
@@ -221,7 +221,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
   const explore=()=>{setReview(null);setPanel("closed");showNew(true);setMobile(false);setPage("Genie")};
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   return <main className="workspace">
-    <header><Logo/><nav aria-label="Main">{pages.map(item=><button key={item} aria-label={item} aria-current={page===item?"page":undefined} onClick={()=>{setPage(item);setMobile(false)}}><Icon name={item}/><span>{item}</span></button>)}</nav><div className="actions">
+    <header><Logo/><nav aria-label="Main">{pages.map(item=><button key={item} aria-label={item} aria-current={page===item?"page":undefined} onClick={()=>{setPage(item);setMobile(false)}}><Icon name={item}/><span>{item==="Rescue Simulator"?<>Rescue<span className="rescue-suffix"> Simulator</span></>:item}</span></button>)}</nav><div className="actions">
 
       <button className="location" onClick={() => profile.current?.showModal()}><Icon name="Pin"/>{user.profile.city} ⌄</button>
       <button className="avatar" title="Profile and sign out" aria-label="Edit profile" onClick={() => profile.current?.showModal()}>{user.accountType==="evaluation"?"G":user.name[0]?.toUpperCase()}</button>
@@ -231,6 +231,10 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
       {page==="AI Safety Lab"&&<section className="page evals"><Lab/></section>}
       {page==="Evals"&&<Evals/>}
       {page==="Pick for me"&&<Pick skip={skipFoods} setSkip={skip} cart={cart} imported={imported} busy={busy}/>}
+      {page==="Rescue Simulator"&&<section className="page" aria-label="Rescue Simulator">
+        <h1>Rescue <i>simulator</i></h1>
+        <Rescue/>
+      </section>}
       {page==="Orders"&&<Orders user={user} cart={cart} added={imported} explore={explore} track={orderId=>{setOrder(undefined);void send({kind:"track",orderId})}}/>}
       {(page==="Browse"||page==="Groups")&&<Dining groups={page==="Groups"} user={user} full={count>0} imported={imported}/>}
       <section className="chat" hidden={page!=="Genie"}>
@@ -284,8 +288,8 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
           {error && <p role="alert">{error}</p>}
           <div className="memory-actions">
           {order&&!terminal&&panel!=="full"&&<button disabled={busy} onClick={()=>{setPanel("full");requestAnimationFrame(()=>end.current?.scrollIntoView())}}>Track · {order.status.replaceAll("_"," ")}</button>}
-          <button disabled={busy} onClick={showOrders}>Previous orders</button>
-          {!review&&!discover&&!(terminal&&panel==="full")&&<button disabled={busy} onClick={explore}>Try something new</button>}
+          <button disabled={busy} onClick={showOrders}><Icon name="History"/>Previous orders</button>
+          {!review&&!discover&&!(terminal&&panel==="full")&&<button disabled={busy} onClick={explore}><Icon name="Shuffle"/>Try something new</button>}
           </div>
           <Activity trace={trace} busy={busy} planning={planning} background={background}/>
           {page==="Genie"&&<Voice busy={busy} write={setDraft} draft={draft} reply={messages.slice().reverse().find(m=>m.type==="reply")?.text??""}/>}

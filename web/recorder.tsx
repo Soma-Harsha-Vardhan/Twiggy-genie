@@ -1,3 +1,4 @@
+import { Icon } from "./icons.js";
 import { useEffect, useRef, useState } from "react";
 import { api, transcribe } from "./api.js";
 
@@ -163,7 +164,7 @@ export function Recorder({ write, disabled }: { write: (text: string) => void; d
   return (
     <>
       <button type="button" className="recorder" disabled={disabled} onClick={open}>
-        Record voice
+        <Icon name="Mic"/>Record voice
       </button>
       <dialog ref={panel} aria-label="Record voice" className="record-panel" onCancel={clear} onClose={clear}>
         <div className="row">

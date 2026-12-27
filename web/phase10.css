@@ -227,10 +227,10 @@
     font-size: 0.94rem;
     line-height: 1.28;
   }
-  .workspace header nav button:nth-child(6) {
+  .workspace header nav button[aria-label="AI Safety Lab"] {
     margin-top: 47px;
   }
-  .workspace header nav button:nth-child(6):before {
+  .workspace header nav button[aria-label="AI Safety Lab"]:before {
     content: "QUALITY";
     position: absolute;
     top: -35px;
@@ -296,7 +296,7 @@
   .workspace header nav {
     background: var(--rail);
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     gap: 2px;
     position: fixed;
     bottom: 0;
@@ -434,3 +434,65 @@
 .pick-page .pick-note{padding:12px;background:#e1eee7;color:#164537;border-radius:12px}
 @media(min-width:961px) and (max-width:1240px),(max-width:730px){.pick-grid{grid-template-columns:1fr}.pick-skip{max-height:100px;overflow:auto}}
 @media(max-width:475px){.workspace header nav button{font-size:.6rem;white-space:normal;padding-inline:1px}.pick-page{padding-inline:12px}}
+
+/* Keep the meal picker compact until the diner asks to compare. */
+.greeting .hero {margin-bottom:18px}
+.meal-board {padding:0 0 20px}
+.meal-board .meal-toggle {
+  display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;
+  margin:auto;padding:8px 10px 8px 12px;border:1px solid #285747;border-radius:36px;
+  background:linear-gradient(115deg,#173e34,#214d40);color:#fffdf4;
+  box-shadow:0 4px 10px #173e3417;text-align:left;
+}
+.meal-toggle:hover {box-shadow:0 4px 14px #173e3438;border-color:#588976}
+.meal-toggle .meal-emblem {display:grid;place-items:center;border-radius:50%;width:38px;height:38px;background:#ffdfa921;color:#ffcf94}
+.meal-emblem svg {width:24px;height:24px}
+.meal-title {font-size:.97rem;line-height:1.22;margin-right:15px}
+.meal-title small {font-size:.74rem;color:#d7e9dc;font-weight:400;margin-top:2px}
+.meal-count {display:flex;align-items:center;gap:5px;border-radius:24px;background:#ffcb99;padding:9px 13px;color:#392817;font-size:.83rem;white-space:nowrap}
+.meal-count svg {height:16px;width:16px}
+.meal-toggle[aria-expanded=true] .meal-count svg {transform:rotate(180deg)}
+#meal-choices {margin-top:14px}
+#meal-choices > .row {margin-bottom:6px}
+.memory-actions,.voice-tools {gap:7px}
+.memory-actions button,.voice-tools > button {
+  display:inline-flex;align-items:center;gap:6px;padding:6px 11px;min-height:34px;
+  border:1px solid #dfdad2;background:#fffdf9;border-radius:11px;
+  font-size:.81rem;line-height:1.15;color:#593b2e;
+}
+.memory-actions button:has(svg) {color:#30594b;border-color:#d4e4db;background:#f0f6f2}
+.memory-actions button:has(svg):last-child {background:#fff4e6;color:#884117;border-color:#f5dcc4}
+.voice-tools > button.recorder {color:#a43b14}
+.memory-actions svg,.voice-tools > button svg {width:17px;height:17px;flex:none;stroke-width:1.9}
+.memory-actions button:hover:not(:disabled),.voice-tools > button:hover:not(:disabled) {border-color:currentColor;box-shadow:0 2px 5px #45241110}
+.voice-tools small {flex:1 1 180px;line-height:1.25}
+.step {padding-inline:2px;gap:7px}
+.step button {min-width:34px;min-height:34px;border-radius:50%}
+@media(max-width:600px){
+ .meal-board .meal-toggle {gap:8px;padding:7px 8px;justify-content:space-between}
+ .meal-title {margin-right:0;font-size:.86rem}
+ .meal-title small {font-size:.69rem}
+ .meal-count {font-size:.76rem;padding:8px 10px}
+ .meal-toggle .meal-emblem {width:32px;height:32px;flex:none}
+ .voice-tools > button,.memory-actions button,.voice-tools > button.recorder {font-size:.75rem;gap:4px;min-height:36px;padding:6px 8px}
+ .voice-tools,.memory-actions {gap:5px}
+ .voice-tools small {font-size:.7rem}
+ #meal-choices > .row {align-items:start;flex-direction:column}
+ .step button {min-width:40px}
+}
+@media(max-width:360px){
+ .meal-toggle .meal-emblem {display:none}
+ .memory-actions button {padding-inline:5px}
+}
+
+@media (max-width:960px) {
+  .workspace header nav .rescue-suffix {display:none}
+}
+@media (min-width:961px) and (max-height:820px) {
+  .workspace header {gap:14px;padding-block:16px}
+  .workspace header nav {gap:3px}
+  .workspace header nav button {padding-block:10px}
+}
+@media (min-width:961px) and (max-width:1420px) {
+  .workspace header nav button {padding-inline:9px;gap:7px;font-size:.88rem}
+}

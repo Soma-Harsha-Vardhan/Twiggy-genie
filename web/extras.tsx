@@ -1,3 +1,4 @@
+import { Icon } from "./icons.js";
 import {Recorder} from "./recorder.js";
 import { useState, useEffect, useRef } from "react";
 import { api } from "./api.js";
@@ -7,6 +8,7 @@ import { mealAt, periods, shortlist,  type Period } from "./daypart.js";
 
 export function MealBoard({ cart, imported }: { cart: Cart | undefined; imported: () => void }) {
   const [now, setNow] = useState(() => new Date());
+  const [expanded, setExpanded] = useState(false);
   const [chosen, setChosen] = useState<Period>();
   const [menu, setMenu] = useState<Kitchens>();
   const [minutes, setMinutes] = useState(0);
@@ -30,6 +32,8 @@ export function MealBoard({ cart, imported }: { cart: Cart | undefined; imported
   }, []);
   const period = chosen ?? mealAt(now);
   const picks = menu && cart ? shortlist(menu, period, cart, portions, minutes || Infinity) : [];
+  const ready = !!menu && !!cart;
+  const symbol = period === "Breakfast" ? "Sunrise" : period === "Dinner" || period === "Late night" ? "Moon" : "Sun";
   const by = minutes
     ? new Date(now.getTime() + minutes * 60000).toLocaleTimeString("en-IN", {
         timeZone: "Asia/Kolkata",
@@ -55,11 +59,17 @@ export function MealBoard({ cart, imported }: { cart: Cart | undefined; imported
   }
   return (
     <section className="meal-board" aria-label="Meal planner">
+      <button className="meal-toggle" type="button" aria-expanded={expanded} aria-controls="meal-choices"
+        onClick={() => setExpanded(open => !open)}>
+        <span className="meal-emblem"><Icon name={symbol}/></span>
+        <span className="meal-title">{period} picks
+          <small>{chosen ? "Selected meal" : "Now in India"}{picks.length > 0 && " · From ₹" + Math.min(...picks.map(p => p.total))}</small>
+        </span>
+        <span className="meal-count">{expanded ? "Hide" : !ready ? "View" : picks.length ? "View " + picks.length + (picks.length === 1 ? " pick" : " picks") : "Adjust"}<Icon name="Chevron"/></span>
+      </button>
+      <div id="meal-choices" hidden={!expanded}>
       <div className="row wrap">
-        <div>
-          <div className="eyebrow">{mealAt(now)} now · India time</div>
-          <h3>What fits your day?</h3>
-        </div>
+        <h3>Plan your meal</h3>
         <div className="meal-tools">
           <select
             aria-label="Meal"
@@ -115,7 +125,9 @@ export function MealBoard({ cart, imported }: { cart: Cart | undefined; imported
       ) : (
         <>
           {picks.length === 0 ? (
-            <p>Nothing fits this combination. Try more time or fewer portions.</p>
+            <p>{cart.restaurant ? "No more picks fit this cart. Check your remaining budget and the current restaurant’s menu." :
+              portions > 1 || minutes ? "No picks fit. Try one portion or a longer delivery window." :
+              "No open kitchen matches your current limits. Check your profile budget or browse menus."}</p>
           ) : (
             <>
               <small>
@@ -145,6 +157,7 @@ export function MealBoard({ cart, imported }: { cart: Cart | undefined; imported
           <div role="status">{note}</div>
         </>
       )}
+      </div>
     </section>
   );
 }
@@ -286,12 +299,12 @@ export function Voice({
           onClick={listen}
           title="Your browser may process audio remotely. Dictation only fills an empty draft."
         >
-          {recording ? "Stop mic" : Engine ? "Dictate" : "Voice help"}
+          <Icon name={recording ? "Stop" : "Speaker"}/>{recording ? "Stop mic" : Engine ? "Dictate" : "Voice help"}
         </button>
       }
       {reply && window.speechSynthesis && (
         <button onClick={speak} disabled={recording}>
-          {reading ? "Stop audio" : "Read aloud"}
+          <Icon name={reading ? "Stop" : "Sound"}/>{reading ? "Stop audio" : "Read aloud"}
         </button>
       )}
       <small role="status">{message || (Engine ? "Browser may process voice online." : fallback)}</small>
