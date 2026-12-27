@@ -1,3 +1,4 @@
+import {decision,guidance} from "./assistant.js";
 import { z } from "zod";
 import { proposal, type Task } from "./intent.js";
 
@@ -15,15 +16,19 @@ const instruction = "Interpret the supplied food search in English or Hinglish. 
 const schema = z.toJSONSchema(proposal, { target: "draft-7" });
 delete schema.$schema;
 
+const assistantSchema=z.toJSONSchema(decision,{target:"draft-7"});
+delete assistantSchema.$schema;
 function request(vendor: Vendor, key: string, task: Task) {
   const text = JSON.stringify(task);
+  const prompt=task.assistant?guidance:instruction;
+  const format=task.assistant?assistantSchema:schema;
   if (vendor === "gemini") return {
     url: "https://generativelanguage.googleapis.com/v1beta/models/" + models.gemini + ":generateContent",
     headers: new Headers({ "x-goog-api-key": key }),
     body: {
-      systemInstruction: { parts: [{ text: instruction }] },
+      systemInstruction: { parts: [{ text: prompt }] },
       contents: [{ role: "user", parts: [{ text }] }],
-      generationConfig: { responseMimeType: "application/json", responseJsonSchema: schema,
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema: format,
         maxOutputTokens: 640, thinkingConfig: { thinkingLevel: "MINIMAL" } },
     },
   };
@@ -31,9 +36,9 @@ function request(vendor: Vendor, key: string, task: Task) {
     url: "https://api.groq.com/openai/v1/chat/completions",
     headers: new Headers({ Authorization: "Bearer " + key }),
     body: {
-      model: models.groq, messages: [{ role: "system", content: instruction }, { role: "user", content: text }],
+      model: models.groq, messages: [{ role: "system", content: prompt }, { role: "user", content: text }],
       max_completion_tokens: 640, reasoning_effort: "low",
-      response_format: { type: "json_schema", json_schema: { name: "intent", strict: true, schema } },
+      response_format: { type: "json_schema", json_schema: { name: "intent", strict: true, schema:format } },
     },
   };
 }

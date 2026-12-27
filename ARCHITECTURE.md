@@ -1,8 +1,29 @@
 # Twiggy Genie architecture
 
-## Implemented scope
+[Try the demo](https://twiggy-genie-wkoc.onrender.com/) · [Setup](README.md#run-locally) · [Data model](#data-model) · [Checkout](#checkout-sequence) · [Trade-offs](#engineering-trade-offs)
 
-Phase 7 adds a React browser app and `POST /api/chat` alongside the existing 28 REST endpoints and eight `/mcp` tools. Express serves everything on one port. Prisma ORM 7 manages PostgreSQL storage. The offline JSON repository supports public catalogue operations only.
+## System design
+
+[![Request flow from a browser and an external client through eight MCP tools to PostgreSQL](docs/architecture.svg)](docs/architecture.svg)
+
+The diagram follows the ordering path. React submits chat events to Express. An external assistant connects directly to the Streamable HTTP endpoint. The browser's chat agent also uses an MCP client, with a delegated credential tied to the caller. Both paths reach the same policy and commerce services. Browse, group rooms, history and voice use authenticated companion HTTP routes.
+
+**Example request** — “It's lunch time. I want something good for lunch with high rating under 500 rupees.”
+
+1. Normalize the message and bind the strict spending limit to the search. Integer prices make the largest valid total ₹499. A lower profile cap still wins.
+2. Interpret the meal request with no dish name. The planner can suggest ranking by dish rating. The server can also resolve this request offline.
+3. Search the menu through MCP. Enforce city, open status, diet, listed allergens, whole-quantity price and delivery time together. Return eligible items with a list revision.
+4. Selecting **Fastest** reissues the search with a different sort key, keeps the constraints and issues a new revision. A click from the older list cannot add an item.
+5. Cart changes and purchase approval use their own validated actions. A new message discards any outstanding review before planning begins.
+
+## Language and tool boundaries
+
+| Responsibility | Owner | Why |
+| --- | --- | --- |
+| Identify read-only intent | [Assistant contract](src/chat/assistant.ts) and [router](src/chat/router.ts) | Structured proposals have no price, quantity, payment, cancellation or placement fields. |
+| Resolve references | [Conversation](src/chat/agent.ts) | Holds current choices, pending reviews, and an order reference on the server. No transcript is sent to a provider. |
+| Verify a dish or a total | [MCP contracts](src/mcp/schemas.ts) and [commerce](src/commerce/service.ts) | Server data determines availability, totals and approval state. |
+| Explain a food | Food guide | General model text is labelled and screened. It is never parsed as a command or accepted as evidence for an allergen or price. |
 
 ## Phase 10.2 · Voice and shared expenses
 
@@ -48,65 +69,6 @@ Meal suggestions use the authenticated menu and remaining cart limits. Meal wind
 - **Savings.** `view_cart` accepts optional `suggestSavings`. An addition blocked by budget can also carry a proposal in its error details. The blocked order is never saved. Each suggestion uses exact matching dish names, restaurant, diet, Jain flag, spice and listed allergens. Menu rows with prep longer than the original longest kitchen time are excluded. Moving expensive portions to the cheapest remaining slots, capped at 20 per listing, minimises price within each independent group. At 25 listings the quadratic scan is bounded. Matching labels do not establish identical ingredients or portion sizes.
 - **Approval.** The browser receives an offer revision and price, rating and preparation comparisons. The conversation holds the savings key. With explicit approval, `add_to_cart` accepts `operation=applySavings` and the key. For a blocked addition repeat its exact `proposedAdd` fields. Inside the existing owner transaction, the service re-reads locked rows, rebuilds the offer and checks its binding to the profile, cart, version, pricing, constraints and replacements. Only a cheaper revalidated result with no later ETA can be saved. One write invalidates old checkout confirmations and triggers the usual cart version notification. A savings approval cannot place an order. Lost, changed and already-applied offers require a fresh check.
 
-## System design
-
-Genie and external assistants both use the official MCP protocol over HTTP. The browser talks only to its own origin.
-
-```mermaid
-flowchart TB
-  subgraph current["Implemented"]
-    files["Restaurants and dishes"] --> loader["Validated menu"]
-    loader --> cli["Validation CLI"]
-    samples["Sample intents"] --> validation["Validate and discard expected outcomes"]
-    validation --> cli
-    loader --> json["In-memory JSON repository"]
-    loader --> seed["Explicit seed transaction"]
-    seed --> db[("PostgreSQL")]
-    migrations["Prisma migrations"] -->|Direct connection| db
-    postgres["Prisma repository"] -->|Pooled connection| db
-    api["Express Commerce API"] --> routes["Routes and controllers"]
-    browser["Browser session cookie"] --> api
-    evaluator["Evaluation client"] -->|POST /api/eval/token| api
-    routes --> auth["AuthService"]
-    external["External MCP clients"] -->|Streamable HTTP| mcp["Express /mcp"]
-    mcp -->|Bearer only| auth
-    mcp --> tools["Request-scoped SDK server and Zod tools"]
-    identity --> tools
-    tools --> repo
-    tools --> search
-    tools --> commerce
-    auth -->|Shared Prisma client| db
-    auth --> identity["Current user and profile"]
-    identity -->|Merge restrictions| search
-    identity --> commerce["CommerceService"]
-    commerce --> basket["Cart and checkout validation"]
-    basket --> policy
-    basket --> pricing
-    basket --> delivery
-    commerce --> timeline["Order history and simulator"]
-    commerce -->|Transaction| db
-    routes --> repo["MenuRepository"]
-    repo -->|DATA_SOURCE=json| json
-    repo -->|DATA_SOURCE=postgres| postgres
-    routes --> search["Menu search"]
-    repo --> search
-    input["Search CLI"] --> search
-    search --> policy["Diet and allergen policy"]
-    search --> pricing["Portion pricing and limits"]
-    search --> delivery["Destination and ETA"]
-    search --> results["Matching dishes by restaurant"]
-    ui["React, TypeScript and Vite"] -->|Account routes| api
-    ui -->|POST /api/chat| chat["Session, CSRF and conversation"]
-    chat --> auth
-    chat --> agent["Rules and Zod plan"]
-    chat --> approval["Checkout controller"]
-    agent --> client["Official MCP client"]
-    approval --> client
-    client -->|Loopback Streamable HTTP| mcp
-    chat -->|Server-Sent Events| ui
-  end
-```
-
 ## HTTP lifecycle and module boundaries
 
 1. `src/config.ts` loads optional dotenv values without replacing shell overrides. `src/server.ts` validates configuration and constructs exactly one repository. In PostgreSQL mode Prisma connects on demand. Liveness stays independent of database availability. A missing or malformed connection setting fails startup. SIGINT and SIGTERM drain HTTP connections, then disconnect Prisma.
@@ -129,7 +91,7 @@ flowchart TB
 | `POST /mcp` | Authenticate each message and let the official SDK handle negotiation, tool discovery and invocation. |
 | `POST /api/chat` | Validate one action, bind a conversation to the authenticated credential, execute tools and stream safe events. |
 
-See the [API examples](README.md#commerce-api) for field names, status codes and responses.
+See the [API examples](REFERENCE.md#commerce-api) for field names, status codes and responses.
 
 ### Identity and access
 
@@ -435,7 +397,7 @@ sequenceDiagram
 2. `src/chat/http.ts` requires the normal Origin, authentication and CSRF checks. A same-origin browser on the local listener is accepted. Public hosting needs its exact HTTPS origin in `CORS_ORIGINS`. The conversation key combines the validated credential record ID with the tab ID. Two credentials for one person share persistent commerce state while keeping their prompts and approvals separate.
 3. `AuthService.delegate` generates a 30-second random bearer. Only MCP can resolve its digest back to the original credential record. Every MCP request rechecks the live user, token revocation, purpose and expiry. The client closes and deletes the grant in a finally block. No personal tokens are minted for browser turns. No raw token is put into the plan, event stream or browser JavaScript.
 4. `src/chat/client.ts` uses the actual socket port and a fixed loopback host. The request body, Host header and planner cannot choose a destination. Each turn has six tool calls at most, a 25-second deadline, a six-second connect timeout and an eight-second tool timeout. SSE sends start, tool start/finish, reply, choices, menu, cart, review, order and done events as applicable. Client disconnect cancels pending work. A completed database commit can outlive a disconnect, so the browser never retries an uncertain mutation.
-5. `src/chat/plan.ts` normalizes English and Hinglish into validated actions. Local rules run first. The optional Phase 7.2 router can refine eligible searches. The plan schema has no approval action. `agent.ts` stores the latest visible choices, clarification target, swap version and last order. It forwards applicable search limits when selecting a dish. A swap queries the current menu and eligible matches, filters to the same restaurant, then requires selection and a fresh version check. Final validation happens inside commerce transactions.
+5. `src/chat/plan.ts` validates commands and explicit limits. The optional planner interprets eligible food questions. It cannot approve an order.
 6. `src/chat/checkout.ts` is the only web component that supplies a confirmation secret to `place_order`. The browser receives a revision, amount, stage, quote and expiry. The exact button event must match the current revision, amount and stage. The server takes the pending secret out of circulation before awaiting placement. Text cannot approve. A second approval requires a new button and revision. Failed changes discard the previous approval. The existing transactional checks are authoritative even when another client edits the cart.
 7. A bounded `watch` response calls `track_order` up to five times, four seconds apart. The browser renews the read stream until cancellation or delivery. Each response sends the initial status and subsequent changes. The simulator advances on reads. There is no always-on worker.
 
@@ -516,40 +478,15 @@ sequenceDiagram
 
 ## Phase 7.2 planning boundary
 
-**Search scope.** `refinesSearch` separates an adjustment such as “under 200” from a new discovery such as “something spicy” or “mujhe kuch teekha”. Only an adjustment inherits the previous target, quantity, ranking and tighter limits. Each fresh search reapplies the authenticated profile. An empty dish name is valid. A schema-valid model clarification returns control to the original validated search, since the model sees only a subset of the constraints. Local ambiguity and safety failures still stop execution. A failed search clears the current list. A menu question and a cart-line question retain their own selection context. Stale button revisions cannot select from a newer page.
+The original compact search protocol remains available to earlier clients. The current browser passes a sharing mode with each text message. Both use the same quota accounting and authenticated tools.
 
-**Per-turn evidence.** Behind this answer shows the latest foreground action, including the accepted planning route, ordered provider attempts, timing, tokens and fallback reason for text searches. Automatic reads have their own count. The optional preferAI flag relaxes the complexity filter only. It cannot authorize a transaction or send arbitrary user text to a provider.
+- **Food terms** reconstructs a limited phrase and food target from approved vocabulary. A single unfamiliar adjective no longer disqualifies the whole request. This can omit an important word.
+- **Full question** allows broader wording from the current message. It removes numbers and common restriction phrases and rejects obvious sensitive inputs. It is an explicit selection. Filtering cannot recognize every name or private detail. Avoid entering private data.
+- **Local only** bypasses language providers for chat. Sensitive requests, exact transaction controls and known direct follow-ups can also stay local in the other modes. Voice is independent and requires its own action.
 
-```mermaid
-flowchart TD
-  A[Authenticated chat event] --> B{Text message?}
-  B -->|No| C[Existing action and approval checks]
-  B -->|Yes| D[Discard old approval and parse locally]
-  D --> E{Eligible complex search?}
-  E -->|No or disabled| F[Local intent]
-  E -->|Yes| G[Minimize input and reserve capacity]
-  G --> H[Gemini]
-  H -->|Transient error| I[Groq if eligible]
-  G -->|Primary unavailable| I
-  I -->|Unavailable| F
-  H --> J[Strict schema and semantic checks]
-  I --> J
-  J -->|Refusal or invalid| K[Ask one local question]
-  J -->|Model requests clarification| F
-  J -->|Valid search| L[Merge with local constraints]
-  L --> M[Conversation]
-  F --> M
-  C --> M
-  M --> N[Authenticated MCP tools and commerce transactions]
-```
+Only the current phrasing, the projected food target, an assistant-mode marker and a follow-up flag are used for the new provider call. Credentials, stored profiles, cart rows and restaurant descriptions are never supplied as context. The server checks the response against a strict schema. For searches, a proposed dish must be grounded in the supplied words. Explicit food targets take precedence and the server keeps parsed limits. A follow-up can narrow previous constraints. Re-ranking needs a matching list revision and does not contact a model.
 
-**Who decides what?** `server.ts` creates one shared router per process. `app.ts` accepts an injected planner, defaulting to local rules in tests. `chat/http.ts` authenticates each turn, passes only the user ID for local quota accounting and a flag for earlier choices, and reports the plan via SSE. The existing conversation stays scoped to a token and tab. The model has no tool access. Its output cannot initiate an edit, preview, purchase, cancellation or approval.
-
-**What leaves the server?** `chat/intent.ts` reconstructs a short phrase using a closed food and preference vocabulary. It withholds numeric limits, diet, exclusions, location, IDs and profile details. Unknown words, unsupported syntax and sensitive requests stay local. At most 240 normalized input characters and 32 permitted words are considered. The adapter sends only a fixed instruction, schema and `{words, dish, followUp}`. It never receives menus, descriptions, chat history, session data or order records. The boolean allows a filter-only continuation. Actual references resolve against current server-side choices and cart versions.
-
-**How are suggestions checked?** Both adapters use the same strict Zod object with `kind`, `dish`, `rank` and `heat`. Dish text must match the locally extracted words. Sort and spice choices need evidence in those words. The server retains quantity, price boundaries, ETA, diet and allergens. It asks a local question on conflicts. `the second one` selects from the current list. `swap the paneer for something milder` requires a unique cart match or a numbered clarification. A swap proposal still requires selection and a version check.
-
-**Failure handling.** `chat/providers.ts` uses fixed HTTPS URLs, no redirects and one POST per attempt. `chat/router.ts` permits one attempt per provider, 3.5 seconds each, with a 7.1-second planning deadline inside the 25-second chat limit. Stop aborts pending work. Network failure, timeout, 429 or 5xx can use the other provider before any tool execution. A refusal ends the turn with clarification. Invalid output also asks locally and pauses that provider for five minutes. HTTP 401/403 disables the affected adapter until restart. Other transient failures pause it for a minute by default. Rate limits respect retry hints and reset durations, with a 24-hour fallback for daily exhaustion. One subsequent eligible request probes recovery. No background requests run.
+**Recovery.** The assistant can try Gemini and then Groq for eligible failures within a shared deadline. A safety refusal stops the chain. Invalid output cannot authorize actions. If both providers fail, the server uses the local plan or asks for clarification. A food explanation can be unavailable during a cooldown. The latest planning receipt shows attempts, route, elapsed time and token usage when reported. A server-only response proves no provider succeeded for that turn.
 
 **Concurrency and observability.** The router synchronously reserves one attempt and 2,048 tokens against rolling provider limits before awaiting I/O. User limits count attempts across providers. Reported usage replaces the token reservation. Missing counts retain the reservation and appear as unknown. The SSE receipt carries only route, duration, attempted providers, attempt count, token count and a short reason. On shutdown, the server reports aggregate provider counts, reported usage, missing usage, timeouts, latency and fallbacks. No prompts or per-user metrics are logged. These counters reset on restart and cannot coordinate multiple replicas or enforce billing. The provider account settings remain the monetary boundary.
 

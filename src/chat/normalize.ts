@@ -23,7 +23,7 @@ export function normalize(raw: string) {
 
 // Extract the restaurant phrase before converting numbers, so a venue keeps its actual name.
 export function numbers(text: string) {
-  return text.replace(/\bkar do$/, "karo").replace(/\b(first|second|third) one$/, "$1")
+  return text.replace(/\bdo (?=you|i|we|they)\b/g, " ").replace(/\bkar do$/, "karo").replace(/\b(first|second|third) one$/, "$1")
     .replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[ -](one|two|three|four|five|six|seven|eight|nine)\b/g,
       (_, tens, ones) => String(amounts[tens]! + amounts[ones]!))
     .replace(/\b[a-z]+\b/g, word => Object.hasOwn(amounts, word) ? String(amounts[word]) : word)

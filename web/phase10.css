@@ -399,3 +399,9 @@
 .saved-order summary{cursor:pointer;color:#8d370c;font-weight:650}
 .saved-order .next-meal{background:#faf7f2}
 @media(max-width:600px){.memory-actions{gap:8px}.memory-actions button{font-size:.76rem}.next-meal{padding:11px}.next-meal .meal-deck{max-width:100%}}
+.priority{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;padding:.65rem 0 .25rem;font-size:.82rem}
+.priority span{font-weight:650;color:#655848;margin-right:.25rem}
+.priority button{padding:.45rem .75rem;border:1px solid #d9d2c6;background:white;border-radius:9px;color:#41362f;font-weight:600}
+.priority button[aria-pressed=true]{background:#213c34;border-color:#213c34;color:white;opacity:1}
+.caption select{font-size:.76rem;min-height:28px;width:auto;padding:3px 4px;border-radius:8px;background:#f1eee8;color:#41362f;font-weight:650}
+@media(max-width:650px){.caption small{max-width:58%;line-height:1.25}.priority span{width:100%}.priority button{padding:.4rem .55rem}}

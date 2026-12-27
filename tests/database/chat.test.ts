@@ -677,3 +677,29 @@ scenario("a fresh lunch request after cancellation finds meals without starting 
   assert.equal(next.review, null);
   assert.equal((await a.send({ kind: "sync", cartOnly: true })).cart?.items.length, 0);
 });
+
+scenario("AI lunch, re-ranking, comparison and food guide stay read-only until selection",async()=>{
+ const contexts:boolean[]=[];
+ await withPlanner(async t=>{
+  contexts.push(t.followUp);
+  const guide=t.words.includes("pulao");
+  const refine=t.words.includes("soonest");
+  return {value:{intent:guide?"guide":refine?"refine":"search",dish:"",heat:"default",rank:refine?"fastest":"rating",option:"none",explanation:guide?"Pulao is usually cooked in a single pot.":""}};
+ },async host=>{
+  const testUser=await user({city:"Hyderabad",diet:"nonveg",allergens:[],budget:650});
+  const a=chat(testUser.headers,randomUUID(),host);
+  const say=(text:string)=>a.send({kind:"message",text,mode:"limited"});
+  const first=(await say("It's lunch time. I want something good for lunch with high rating under 500 rupees.")).choices!;
+  assert.equal(first.info?.sort,"highestRating");
+  assert.equal(first.info.priceLimit,499);
+  const next=(await a.send({kind:"rerank",revision:first.revision,sort:"lowestPrice"})).choices!;
+  assert.notEqual(first.revision,next.revision);assert.equal(next.info?.sort,"lowestPrice");
+  assert.equal(next.info.priceLimit,499);
+  assert.equal((await say("What is the difference between pulao and biryani?")).code,"GUIDE");
+  const fast=(await say("Which of these could get here soonest?")).choices!;
+  assert.equal(fast.info?.sort,"fastestDelivery");assert.equal(fast.info.priceLimit,499);
+  assert.deepEqual(contexts,[false,true,true]);
+  assert.equal((await a.send({kind:"rerank",revision:first.revision,sort:"highestRating"})).code,"CLARIFY");
+  assert.equal((await a.send("cart")).cart?.items.length,0);
+ });
+});

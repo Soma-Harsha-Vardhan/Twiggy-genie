@@ -27,7 +27,7 @@ const examples: [string, string][] = [
   ["In a hurry", "Spicy under ₹300 in 30 minutes, no peanuts"],
   ["Best value", "I’m craving an affordable dosa under ₹300"],
   ["Try Hinglish", "Mujhe kuch teekha aur sasta khana chahiye"],
-  ["A little different", "Chinese food, no soy"]
+  ["Food guide", "What’s the difference between pulao and biryani?"]
 ];
 
 function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<boolean>; onUser: (user: User | null) => void }) {
@@ -38,7 +38,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     return id;
   });
   const [page,setPage]=useState<Page>(location.hash.startsWith("#join=")?"Groups":"Genie");
-  const [preferAI,setPreferAI]=useState(true);
+  const [mode,setMode]=useState<"limited"|"question"|"local">("limited");
   const [allocation, allocate]=useState<Bill>();
   function imported(bill?:Bill){
     showNew(false);
@@ -122,7 +122,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     setError("");
     if (action.kind !== "sync") { setPlanning(undefined);setTrace([]);setPage("Genie"); setReview(null); setMobile(false); }
     if (action.kind === "message") {
-      if(preferAI) action={...action,preferAI:true};
+      action={...action,mode};
       const sensitive = /bearer|password|confirmationId|[A-Za-z0-9_-]{43}/i.test(action.text)
         || (user.profile.address && action.text.includes(user.profile.address));
       append({ type: "user", text: sensitive ? "Private message hidden" : action.text });
@@ -132,6 +132,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
       await stream(conversation, action, controller.signal, event => {
         if (controller.signal.aborted) return;
         if (!automatic && event.type === "order" && (action.kind !== "message"
+          || !["DELIVERED","CANCELLED"].includes(event.order.status)
           || /^(track|cancel|where is my order|order status)/i.test(action.text.trim()))) setPanel("full");
         receive(event, automatic);
       });
@@ -243,6 +244,11 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
           <fieldset disabled={busy}>
             {messages.map((m, i) => {
               if (m.type === "choices") return <div key={m.revision}><Results {...m} active={activeList === m.revision} send={send}/>
+                {m.revision===activeList&&!m.swap&&m.info&&<div className="priority" role="group" aria-label="Rank these matches">
+                  <span>Keep my limits</span>
+                  {([["highestRating","Top rated"],["fastestDelivery","Fastest"],["lowestPrice","Lowest price"]] as const).map(([sort,label])=>
+                  <button key={sort} disabled={m.info?.sort===sort} aria-pressed={m.info?.sort===sort} onClick={()=>send({kind:"rerank",revision:m.revision,sort})}>{label}</button>)}
+                </div>}
                 {m.revision===activeList&&<div className="chips"><button onClick={()=>send({kind:"message",text:"What is this dish?"})}>Explain this dish</button>
                   {m.items.length>1&&<button onClick={()=>send({kind:"message",text:"Compare these"})}>Compare options</button>}</div>}</div>;
               if (m.type === "menu") return <details key={i} open><summary>{m.menu.restaurant.name}</summary>
@@ -281,12 +287,13 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
           <Activity trace={trace} busy={busy} planning={planning} background={background}/>
           {page==="Genie"&&<Voice busy={busy} write={setDraft} draft={draft} reply={messages.slice().reverse().find(m=>m.type==="reply")?.text??""}/>}
           <form className="compose" onSubmit={e => { e.preventDefault(); if (draft.trim()) void send({ kind: "message", text: draft.trim() }); }}>
-            <input aria-label="Message Genie" value={draft} onChange={e => setDraft(e.target.value)} maxLength={400} placeholder="Ask Genie for a dish or a swap…"/>
+            <input aria-label="Message Genie" value={draft} onChange={e => setDraft(e.target.value)} maxLength={400} placeholder="Ask about a meal, taste or budget…"/>
             {busy ? <button type="button" className="primary" onClick={() => active.current?.abort()}>Stop</button> :
               <button className="primary" disabled={!draft.trim()} aria-label="Send message">↑</button>}
           </form>
-          <div className="caption">{external&&<button title="Prefer AI for eligible food searches or use automatic routing for complex requests" aria-pressed={preferAI} onClick={()=>setPreferAI(!preferAI)}>{preferAI?"Prefer AI":"Auto routing"}</button>}
-            <small>{external?"Gemini or Groq may process limited food preferences · ":"AI providers off · "}Simulated orders</small></div>
+          <div className="caption">{external&&<select aria-label="AI sharing" value={mode} disabled={busy} onChange={e=>setMode(e.target.value as typeof mode)}>
+            <option value="limited">AI · Food terms</option><option value="question">AI · Full question</option><option value="local">Local only</option></select>}
+            <small>{!external?"AI providers off":mode==="local"?"Chat stays on this server":mode==="question"?"Gemini or Groq may receive your question. Leave out personal details.":"Only selected words go to Gemini or Groq"} · Simulated orders</small></div>
         </div>
       </section>
       <aside hidden={(page==="Evals"||page==="AI Safety Lab")&&!mobile} id="basket" aria-label="Shopping cart" className={mobile ? "open" : ""} onKeyDown={e => {

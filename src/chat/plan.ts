@@ -8,7 +8,8 @@ import type { Constraints } from "../commerce/rules.js";
 const target = z.int().min(1).max(25).optional();
 export const planSchema = z.discriminatedUnion("kind", [
   z.strictObject({kind:z.literal("insight"),topic:z.enum(["detail","budget","compare"]),index:target}),
-  z.strictObject({ kind: z.literal("search"), filters: searchInput }),
+  z.strictObject({ kind: z.literal("search"), filters: searchInput, context:z.enum(["refine","search"]).optional() }),
+  z.strictObject({kind:z.literal("guide"),text:z.string().max(360)}),
   z.strictObject({ kind: z.literal("whatIf"), field: z.enum(["money", "time"]), amount: z.int().positive().max(10000) }),
   z.strictObject({ kind: z.enum(["why", "savings"]) }),
   z.strictObject({ kind: z.literal("ask"), question: z.string().max(160) }),
@@ -93,6 +94,7 @@ function rules(raw: string): unknown {
     filters.sortBy=/breakfast|snack/.test(meal[0])||/\bfastest\b/.test(text)?"fastestDelivery":"highestRating";
   }
   text = foodSpelling(text)
+    .replace(/\b(?:(?:with|having|by|of|that is) (?:a )?)?(?:high(?:est|ly)?|top|best|well|great|good)[ -](?:ratings?|rated|reviews?|reviewed)\b/g,"top rated")
     .replace(/^(?:could you |can you |please )?(?:recommend|suggest|show|find) (?:me )?(?:some |a )?/,"")
     .replace(/^(?:what (?:do you recommend|can i (?:eat|get|order))|how about|i feel like|i am in the mood for) /,"")
     .replace(/^(?:what is|what's|whats) (?:a |an )?(?=[a-z])/,"");

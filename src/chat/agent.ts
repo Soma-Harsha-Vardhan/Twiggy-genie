@@ -93,6 +93,17 @@ export class Conversation {
       }, previous);
     };
     switch (intent.kind) {
+      case "guide": {
+        this.decision=context;
+        this.focus=focused;
+        this.alternative=alternative;
+        return reply("Food guide · "+intent.text+" This is a general description. Check the listing for this kitchen’s details.", "GUIDE");
+      }
+      case "rerank": {
+        if (!this.list || this.list.replace || this.list.revision!==intent.revision)
+          return ask("Those results have changed. Please use the latest list.");
+        return discover({...this.list.filters,sortBy:intent.sort,page:1});
+      }
       case "insight": {
         this.decision = context;
         this.alternative = alternative;
@@ -276,7 +287,8 @@ export class Conversation {
         if (!alternative) return ask("Which dish or cuisine should I look for?");
         return discover(alternative);
       case "search": {
-        const filters = refine(this.list, intent.filters, input.kind === "message" ? input.text : "");
+        const raw=input.kind==="message"?input.text:"";
+        const filters = refine(this.list,intent.filters,raw,intent.context);
         if ((filters.minSpiceLevel ?? 0) > (filters.maxSpiceLevel ?? 5))
           return ask("Should I search for mild or spicy options?");
         if (requested && filters.quantity === 1) filters.quantity = requested;
@@ -410,13 +422,14 @@ export class Conversation {
 }
 
 // A filter-only follow-up narrows the visible search. Named dishes start a new search.
-function refine(list: List | undefined, next: Filters, text: string): Filters {
-  if (!list || list.replace || !refinesSearch(next, text)) return next;
+function refine(list: List | undefined, next: Filters, text: string, context?:"search"|"refine"): Filters {
+  if (!list || list.replace || (context!=="refine"&&!refinesSearch(next,text))) return next;
   const previous = list.filters;
   const { allergens, ...active } = tighten(limits(previous), limits(next));
   return {
     ...previous, ...active, page: 1, excludeAllergens: allergens,
-    sortBy: next.sortBy === "fastestDelivery" && !/fastest/i.test(text) ? previous.sortBy : next.sortBy,
+    ...(next.dishName?{dishName:next.dishName}:{}), ...(next.cuisine?{cuisine:next.cuisine}:{}),
+    sortBy: next.sortBy === "fastestDelivery" && !/fastest|faster|quick|soon|jaldi/i.test(text) ? previous.sortBy : next.sortBy,
     quantity: next.quantity === 1 ? previous.quantity : next.quantity,
   };
 }

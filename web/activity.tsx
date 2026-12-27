@@ -53,11 +53,11 @@ export function Activity({
           </span>
         ) : (
           planning && (["gemini", "groq"].includes(planning.route)
-            ? " · " + names[planning.route] : planning.attempts ? " · AI fallback" : "")
+            ? " · " + names[planning.route] : planning.attempts ? " · AI fallback" : " · Server")
         )}
       </summary>
       {planning && <p>{planning.attempts
-        ? "AI assists with search. Genie runs the menu and cart tools."
+        ? "AI interprets questions. Genie checks menu and order data with tools."
         : "No model was called. Greetings, order controls and some searches stay on the server."}</p>}
       {planning && <PlanDetails plan={planning} />}
       <ol>

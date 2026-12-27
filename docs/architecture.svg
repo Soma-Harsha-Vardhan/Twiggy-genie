@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="950" viewBox="0 0 1360 950" role="img" aria-labelledby="title desc">
+<title id="title">Twiggy Genie system architecture</title>
+<desc id="desc">An authenticated browser conversation can ask Gemini or Groq for a read-only suggestion. External assistants connect directly to the same eight MCP tools. Server-side menu, cart and checkout checks use PostgreSQL. Placement requires explicit approval.</desc>
+<defs>
+<linearGradient id="hero" x2="1" y2="0"><stop stop-color="#18222b"/><stop offset="1" stop-color="#163f3c"/></linearGradient>
+<pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#ddd9d0"/></pattern>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z" fill="#435963"/></marker>
+<marker id="ai" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5 0 10Z" fill="#ae5021"/></marker>
+</defs>
+<rect width="1360" height="950" fill="#faf8f4"/><rect width="1360" height="950" fill="url(#dots)"/>
+<rect width="1360" height="120" fill="url(#hero)"/>
+<g font-family="Arial,Helvetica,sans-serif">
+<rect x="43" y="30" width="60" height="60" rx="17" fill="#ffbb81" stroke="none" stroke-width="1.6"/>
+<path d="M73 38Q76 57 95 60Q76 63 73 82Q70 63 51 60Q70 57 73 38" fill="#182832"/>
+<text x="125" y="56" font-size="36" fill="white" font-weight="700" letter-spacing="0">Twiggy Genie</text>
+<text x="126" y="86" font-size="20" fill="#bfdcd3" font-weight="400" letter-spacing="0">From a food request to a confirmed order</text>
+<text x="1002" y="51" font-size="17" fill="#ffbf88" font-weight="700" letter-spacing="2">SYSTEM ARCHITECTURE</text>
+<text x="1002" y="83" font-size="17" fill="white" font-weight="400" letter-spacing="0">Node.js   /   TypeScript   /   PostgreSQL</text>
+<rect x="44" y="158" width="350" height="163" rx="18" fill="#fff" stroke="#c8d6d2" stroke-width="1.6"/>
+<path d="M2 4H26V23H2ZM2 10H26M6 7H7M11 7H12M8 15H20M8 19H16" transform="translate(66 177)" fill="none" stroke="#12634e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="108" y="199" font-size="24" fill="#182832" font-weight="700" letter-spacing="0">Browser</text>
+<text x="67" y="234" font-size="17" fill="#12634e" font-weight="700" letter-spacing="0">React  ·  POST /api/chat</text>
+<text x="67" y="267" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Session or demo bearer</text>
+<text x="67" y="292" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Replies stream over SSE</text>
+<rect x="478" y="158" width="405" height="163" rx="18" fill="#fff" stroke="#c8d6d2" stroke-width="1.6"/>
+<path d="M3 3H25V20H14L7 25V20H3ZM8 9H20M8 14H16" transform="translate(500 177)" fill="none" stroke="#12634e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="542" y="199" font-size="24" fill="#182832" font-weight="700" letter-spacing="0">Conversation</text>
+<text x="501" y="234" font-size="17" fill="#12634e" font-weight="700" letter-spacing="0">Express  ·  per-session state</text>
+<text x="501" y="267" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Validate limits and interpret intent</text>
+<text x="501" y="292" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Delegate a short-lived MCP token</text>
+<rect x="967" y="158" width="349" height="163" rx="18" fill="#fff2e4" stroke="#e7bc98" stroke-width="1.6"/>
+<path d="M14 2Q15 13 26 14Q15 15 14 26Q13 15 2 14Q13 13 14 2ZM23 2V8M20 5H26" transform="translate(989 177)" fill="none" stroke="#a34418" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1031" y="199" font-size="24" fill="#182832" font-weight="700" letter-spacing="0">Optional AI</text>
+<text x="990" y="234" font-size="17" fill="#a34418" font-weight="700" letter-spacing="0">Gemini first  /  Groq fallback</text>
+<text x="990" y="267" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Read-only structured output</text>
+<text x="990" y="292" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">No authority to place orders</text>
+<path d="M394 239H474" stroke="#435963" stroke-width="2.6" fill="none"  marker-end="url(#arrow)"/>
+<path d="M887 239H963" stroke="#ae5021" stroke-width="2.6" fill="none" stroke-dasharray="7 6" marker-start="url(#ai)" marker-end="url(#ai)"/>
+<path d="M680 321V370" stroke="#435963" stroke-width="2.6" fill="none"  marker-end="url(#arrow)"/>
+<rect x="44" y="374" width="350" height="143" rx="18" fill="#f3f7fd" stroke="#bccce2" stroke-width="1.6"/>
+<path d="M10 9L6 9Q1 9 1 14Q1 19 6 19H10M18 9H22Q27 9 27 14Q27 19 22 19H18M8 14H20" transform="translate(66 393)" fill="none" stroke="#305d93" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="108" y="415" font-size="24" fill="#182832" font-weight="700" letter-spacing="0">External assistant</text>
+<text x="67" y="450" font-size="17" fill="#305d93" font-weight="700" letter-spacing="0">Streamable HTTP</text>
+<text x="67" y="483" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Bearer on each MCP request</text>
+<path d="M394 446H474" stroke="#435963" stroke-width="2.6" fill="none"  marker-end="url(#arrow)"/>
+<rect x="478" y="374" width="838" height="143" rx="18" fill="#163d39" stroke="none" stroke-width="1.6"/>
+<text x="504" y="411" font-size="27" fill="#fff" font-weight="700" letter-spacing="0">POST /mcp</text>
+<text x="695" y="409" font-size="16" fill="#a7e4c8" font-weight="700" letter-spacing="1.6">8 TOOLS     /     SHARED EXECUTION PATH</text>
+<text x="504" y="451" font-size="21" fill="white" font-weight="400" letter-spacing="0">Authenticate the caller, validate arguments and load their profile.</text>
+<text x="504" y="485" font-size="18" fill="#c0dfd8" font-weight="400" letter-spacing="0">Tool results carry verified dish IDs, prices, cart versions and delivery state.</text>
+<path d="M897 517V552H243M897 552H1117" stroke="#435963" stroke-width="2.6" fill="none"/>
+<path d="M243 552V585" stroke="#435963" stroke-width="2.6" fill="none"  marker-end="url(#arrow)"/>
+<path d="M680 552V585" stroke="#435963" stroke-width="2.6" fill="none"  marker-end="url(#arrow)"/>
+<path d="M1117 552V585" stroke="#435963" stroke-width="2.6" fill="none"  marker-end="url(#arrow)"/>
+<rect x="44" y="589" width="398" height="198" rx="18" fill="#fff" stroke="#c8d6d2" stroke-width="1.6"/>
+<path d="M20 12A9 9 0 1 1 2 12A9 9 0 1 1 20 12M18 19L25 26" transform="translate(66 608)" fill="none" stroke="#12634e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="108" y="630" font-size="24" fill="#182832" font-weight="700" letter-spacing="0">Discover</text>
+<text x="67" y="665" font-size="17" fill="#12634e" font-weight="700" letter-spacing="0">search_restaurants  ·  get_menu</text>
+<text x="67" y="698" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Check city and opening status.</text>
+<text x="67" y="723" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">The same dish must fit diet,</text>
+<text x="67" y="748" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">allergens, budget and time.</text>
+<rect x="481" y="589" width="398" height="198" rx="18" fill="#fff" stroke="#c8d6d2" stroke-width="1.6"/>
+<path d="M5 8H23L25 25H3ZM9 11V7A5 5 0 0 1 19 7V11M9 17L13 21L20 14" transform="translate(503 608)" fill="none" stroke="#12634e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="545" y="630" font-size="24" fill="#182832" font-weight="700" letter-spacing="0">Build and review</text>
+<text x="504" y="665" font-size="17" fill="#12634e" font-weight="700" letter-spacing="0">add_to_cart  ·  view_cart  ·  preview_order</text>
+<text x="504" y="698" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Reprice the whole cart.</text>
+<text x="504" y="723" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Keep stricter limits after rejection.</text>
+<text x="504" y="748" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Bind the preview to this version.</text>
+<rect x="918" y="589" width="398" height="198" rx="18" fill="#fff" stroke="#c8d6d2" stroke-width="1.6"/>
+<path d="M14 2L25 6V13Q25 21 14 26Q3 21 3 13V6ZM9 14L13 18L20 10" transform="translate(940 608)" fill="none" stroke="#12634e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="982" y="630" font-size="24" fill="#182832" font-weight="700" letter-spacing="0">Approve and track</text>
+<text x="941" y="665" font-size="17" fill="#12634e" font-weight="700" letter-spacing="0">place_order  ·  track_order  ·  cancel_order</text>
+<text x="941" y="698" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Require explicit approval.</text>
+<text x="941" y="723" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Above ₹2,000, ask twice.</text>
+<text x="941" y="748" font-size="18" fill="#425763" font-weight="400" letter-spacing="0">Persist status and cancellation.</text>
+<path d="M243 791V832" stroke="#435963" stroke-width="2.6" fill="none"  marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path d="M680 791V832" stroke="#435963" stroke-width="2.6" fill="none"  marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<path d="M1117 791V832" stroke="#435963" stroke-width="2.6" fill="none"  marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<rect x="44" y="836" width="1272" height="83" rx="18" fill="#e7f2ec" stroke="#bdd5ca" stroke-width="1.6"/>
+<path d="M3 6C3 0 25 0 25 6C25 12 3 12 3 6V22C3 28 25 28 25 22V6M3 14C3 20 25 20 25 14" transform="translate(69 862)" fill="none" stroke="#12634e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="117" y="886" font-size="25" fill="#12634e" font-weight="700" letter-spacing="0">PostgreSQL</text>
+<text x="298" y="884" font-size="19" fill="#12634e" font-weight="700" letter-spacing="0">Prisma</text>
+<text x="401" y="884" font-size="20" fill="#182832" font-weight="400" letter-spacing="0">Catalogue     /     Profiles     /     Carts     /     Approvals     /     Orders     /     Events</text>
+</g></svg>

@@ -65,7 +65,8 @@ export function chatRoutes(auth: AuthService, origins: string[], planner = new P
         if (action.kind !== "watch") {
           if (action.kind === "message") {
             state.checkout.discard();
-            const result = await planner.choose(action.text, identity.user.id, Boolean(state.list), signal, action.preferAI);
+            const result = await planner.choose(action.text, identity.user.id, Boolean(state.list), signal, action.preferAI,
+              identity.user.profile.address && action.text.toLowerCase().includes(identity.user.profile.address.toLowerCase()) ? "local" : action.mode);
             signal.throwIfAborted();
             emit({ type: "planning", receipt: result.receipt });
             return state.turn(action, call, emit, result.intent);
