@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { plan } from "../src/chat/plan.js";
 
 test("parse a quantity written as a word or a digit separately from the dish", () => {
-  for (const text of ["order me a chicken biryani quantity one", "order me a chicken biryani with quantity 1"]) {
+  for (const text of ["order me one chicken biryani", "order me 1 chicken biryani", "order me a chicken biryani quantity one", "order me a chicken biryani with quantity 1"]) {
     const result = plan(text);
     assert.equal(result.kind, "search");
     assert.equal(result.filters.dishName, "chicken biryani");
@@ -26,6 +26,15 @@ test("reject ambiguous or invalid counts and preserve independent cart commands"
   for (const text of ["quantity 0", "quantity 21", "qty 1.5", "qty -2", "for 2 quantity one", "quantity"]) {
     assert.equal(plan("dosa " + text).kind, "ask", text);
   }
+  for (const count of ["0", "21", "-2", "1.5"]) {
+    assert.equal(plan("order me " + count + " chicken biryani").kind, "ask");
+  }
+  assert.equal(plan("order me one chicken biryani quantity two").kind, "ask");
+  const pair = plan("can you please order me two chicken biryanis under 500 within 30 minutes");
+  assert.equal(pair.kind, "search");
+  assert.equal(pair.filters.quantity, 2);
+  assert.equal(pair.filters.priceBelow, 500);
+  assert.equal(pair.filters.maxEtaMinutes, 30);
   assert.equal(plan("quantity 2").kind, "set");
   assert.equal(plan("1").kind, "select");
   const max = plan("dosa quantity twenty");

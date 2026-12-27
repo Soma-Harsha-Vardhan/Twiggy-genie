@@ -736,7 +736,7 @@ scenario("the picker keeps the strict cart cap and allergen filters on selection
 
 scenario("Hyderabad portion requests return chicken biryani without adding it", async () => {
   const a = await user({ city: "Hyderabad", diet: "nonveg", allergens: [], budget: 700 });
-  for (const text of ["order me a chicken biryani quantity one", "order me a chicken biryani with quantity 1"]) {
+  for (const text of ["order me one chicken biryani", "order me 1 chicken biryani", "order me a chicken biryani quantity one", "order me a chicken biryani with quantity 1"]) {
     const res = await a.send({ kind: "message", text, mode: "limited" });
     assert.ok(res.choices?.items.length);
     assert.ok(res.choices.items.every(d => /chicken biryani/i.test(d.name) && d.quantity === 1));

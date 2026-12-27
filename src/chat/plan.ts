@@ -142,7 +142,7 @@ function rules(raw: string): unknown {
       counts.push(Number(count));
       return " ";
     }).trim();
-  const quantity = text.match(/\bfor (\d+)\b(?: (?:people|persons|guests|diners)\b)?|^(?:(?:please |can you )?(?:order|get me|add|i want|mujhe) )?(\d+)\s+(?:portions? of )?/);
+  const quantity = text.match(/\bfor (\d+)\b(?: (?:people|persons|guests|diners)\b)?|^(?:(?:(?:can|could|would) you )?(?:please )?(?:order(?: me)?|get me|bring me|add|i want|i would like|can i have|can i get|mujhe) )?(\d+)\s+(?:portions? of )?/);
   if (quantity) {
     counts.push(Number(quantity[1] ?? quantity[2]));
     text = text.replace(quantity[0], " ");
