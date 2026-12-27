@@ -227,10 +227,10 @@
     font-size: 0.94rem;
     line-height: 1.28;
   }
-  .workspace header nav button:nth-child(5) {
+  .workspace header nav button:nth-child(6) {
     margin-top: 47px;
   }
-  .workspace header nav button:nth-child(5):before {
+  .workspace header nav button:nth-child(6):before {
     content: "QUALITY";
     position: absolute;
     top: -35px;
@@ -296,7 +296,7 @@
   .workspace header nav {
     background: var(--rail);
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
     position: fixed;
     bottom: 0;
@@ -405,3 +405,32 @@
 .priority button[aria-pressed=true]{background:#213c34;border-color:#213c34;color:white;opacity:1}
 .caption select{font-size:.76rem;min-height:28px;width:auto;padding:3px 4px;border-radius:8px;background:#f1eee8;color:#41362f;font-weight:650}
 @media(max-width:650px){.caption small{max-width:58%;line-height:1.25}.priority span{width:100%}.priority button{padding:.4rem .55rem}}
+.pick-page{max-width:1100px;margin-inline:auto}
+.pick-grid{display:grid;grid-template-columns:minmax(265px,1fr) minmax(310px,1.12fr);gap:18px;padding:0;margin:24px 0;border:0;align-items:start}
+.pick-form,.pick-decision{min-width:0;border-radius:21px;background:white;border:1px solid #dedbd3;padding:clamp(16px,1.5vw,26px);display:grid;gap:16px}
+.pick-page h3,.pick-page h2,.pick-page p{margin:0}
+.pick-page h3{font-size:1.16rem}
+.pick-form label{display:grid;gap:6px;font-size:.88rem;flex:1}
+.pick-form select{padding:.6rem .35rem;min-width:0}
+.pick-form .row{gap:12px}
+.pick-switch,.pick-skip{display:flex;flex-wrap:wrap;gap:6px}
+.pick-switch button,.pick-skip button{padding:8px 10px;background:#f7f5f1;color:#483730;border:1px solid transparent;border-radius:9px;font-size:.85rem}
+.pick-skip button{padding:6px 9px;text-transform:capitalize;border-radius:30px}
+.pick-switch button[aria-pressed=true]{background:#22433b;color:#fff}
+.pick-skip button[aria-pressed=true]{color:#973609;border-color:#d1804c;background:#fff1e3}
+.pick-form .patience input{width:100%;accent-color:#b94818;padding:0;border:0;cursor:pointer;min-height:22px}
+.pick-page .pick-decision{background:radial-gradient(ellipse at top right,#643729,transparent 58%),#20232d;color:white;gap:18px}
+.pick-top{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.pick-top .eyebrow,.pick-top p{color:#ffbf8c}
+.pick-top .food-art{width:32%;height:auto;max-width:165px;background:transparent}
+.pick-top h2,.pick-decision h2{font-size:clamp(1.55rem,2vw,2.2rem);color:white;line-height:1.12;margin:.6rem 0}
+.pick-stats{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:6px;color:#e3d7ca;font-size:.8rem;padding:15px 0;border-block:1px solid #ffffff36}
+.pick-stats b{display:block;color:white;font-size:1.18rem;margin-top:3px}
+.pick-reason b{color:#ffc08f}
+.pick-reason p{color:#fff;margin:6px 0;line-height:1.45}
+.pick-decision small{color:#dedde1}
+.pick-decision .primary{background:#ffc18e;color:#292027}
+.pick-decision .pass{color:#ffcc9e}
+.pick-page .pick-note{padding:12px;background:#e1eee7;color:#164537;border-radius:12px}
+@media(min-width:961px) and (max-width:1240px),(max-width:730px){.pick-grid{grid-template-columns:1fr}.pick-skip{max-height:100px;overflow:auto}}
+@media(max-width:475px){.workspace header nav button{font-size:.6rem;white-space:normal;padding-inline:1px}.pick-page{padding-inline:12px}}

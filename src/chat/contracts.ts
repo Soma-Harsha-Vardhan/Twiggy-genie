@@ -55,7 +55,7 @@ export type Event =
   | { type: "tool"; phase: "start"; name: Tool; inputs: string }
   | { type: "tool"; phase: "finish"; name: Tool; duration: number; outcome: string; summary: string; inputs: string }
   | { type: "reply"; text: string; code: string; reason?: string; alternatives?: boolean; decision?: Receipt | undefined; offer?: Offer }
-  | { type: "choices"; revision: string; items: Choice[]; swap: boolean; info?: MatchInfo }
+  | { type: "choices"; revision: string; items: Choice[]; skipped?:string[]; swap: boolean; info?: MatchInfo }
   | { type: "menu"; menu: Output<"get_menu"> }
   | { type: "cart"; cart: Cart }
   | { type: "review"; review: Review | null }

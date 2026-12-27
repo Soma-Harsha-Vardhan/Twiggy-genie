@@ -703,3 +703,33 @@ scenario("AI lunch, re-ranking, comparison and food guide stay read-only until s
   assert.equal((await a.send("cart")).cart?.items.length,0);
  });
 });
+
+scenario("one contextual choice remembers a veto, explains the trade and keeps the cart untouched", async()=>{
+  const a=await user({city:"Hyderabad",diet:"nonveg",budget:700,allergens:[]});
+  const ask=async(text:string)=>{
+    const result=await a.send({kind:"message",text,mode:"local"});
+    assert.equal(result.code,"PICK");
+    assert.equal(result.choices?.items.length,1);
+    assert.doesNotMatch(result.choices!.items[0]!.name,/biryani/i);
+    return result.events.find(e=>e.type==="reply")!.text;
+  };
+  assert.match(await ask("I'm bored of eating biryani every day. What else would you recommend?"),/Skipping biryani/);
+  assert.match(await ask("I'm having a bad day and need some comfort food."),/comfort picks/);
+  const hearty=await ask("I just came back from college and I'm extremely hungry. Suggest something filling and affordable.");
+  assert.match(hearty,/Lowest price.*hearty picks/);
+  const personal=await ask("If you were in my place, which dish would you personally choose and why?");
+  assert.equal(personal,hearty.replace("For a hearty meal, ",""));
+  assert.equal((await a.send("cart")).cart?.payable,0);
+});
+
+scenario("the picker keeps the strict cart cap and allergen filters on selection",async()=>{
+  const a=await user({city:"Hyderabad",diet:"nonveg",budget:700,allergens:[]});
+  const res=await a.send("Anything but biryani under ₹300, no peanuts");
+  assert.equal(res.code,"PICK");
+  const pick=res.choices!.items[0]!;
+  assert.doesNotMatch(pick.name,/biryani/i);
+  assert.ok(pick.totalPrice<300 && !pick.allergens.includes("peanut"));
+  const added=await a.send({kind:"select",revision:res.choices!.revision,index:1});
+  assert.equal(added.cart?.constraints.priceBelow,300);
+  assert.ok(added.cart?.constraints.allergens?.includes("peanut"));
+});

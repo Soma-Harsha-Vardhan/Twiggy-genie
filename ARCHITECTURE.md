@@ -25,6 +25,14 @@ The diagram follows the ordering path. React submits chat events to Express. An 
 | Verify a dish or a total | [MCP contracts](src/mcp/schemas.ts) and [commerce](src/commerce/service.ts) | Server data determines availability, totals and approval state. |
 | Explain a food | Food guide | General model text is labelled and screened. It is never parsed as a command or accepted as evidence for an allergen or price. |
 
+## Phase 10.5 · Pick for me
+
+The sidebar uses the profile-filtered city menu and active cart limits. Chat uses the same MCP search as ordinary recommendations, scanning up to four pages of five restaurants. A personal follow-up can reuse the displayed shortlist and its explanation. Neither path adds an item until the user selects it. Cart writes still go through the commerce service.
+
+Both paths call `decide` in `src/chat/pick.ts`. First remove skipped dish families and apply the selected mood. Comfort and hearty are estimates from dish names. They make no nutritional or allergen guarantees. Take the fastest remaining ETA, add the chosen wait allowance, then rank only the resulting window by rating or total price. Chat normally allows ten extra minutes. The explanation compares the winner with the fastest match or an alternative within the window when the winner is already fastest.
+
+Chat skips carry into subsequent picks and seed the sidebar. A new ordinary search clears the chat exclusions. Edits in the sidebar affect only that picker. Stored dietary restrictions and active cart limits remain independent of skips.
+
 ## Phase 10.2 · Voice and shared expenses
 
 The audio worklet captures 16 kHz mono samples on a user gesture. Only an explicit transcription click sends PCM to authenticated `POST /api/voice`. The server checks origin and CSRF, limits input to 480,000 bytes, creates a WAV header and forwards it to Groq Whisper. The per-process limits are six attempts per IP per minute, two concurrent operations and 100 uploads per 24-hour window. The text response only populates the composer. The application stores neither the recording nor a voice history. `GET /api/voice` reports configuration without contacting the provider.

@@ -1,3 +1,4 @@
+import {Pick} from "./pick.js";
 import { BillEditor, validBill, type Bill } from "./bill.js";
 import { MealBoard, Voice } from "./extras.js";
 import { DecisionPanel, SavingsPanel } from "./decisions.js";
@@ -53,6 +54,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
   const split=cart&&validBill(allocation,cart.cartVersion,cart.payable);
   const [review, setReview] = useState<Review | null>(null);
   const [panel,setPanel] = useState<"full"|"closed">("closed");
+  const [skipFoods,skip]=useState<string[]>([]);
   const [discover,showNew]=useState(false);
   const [order, setOrder] = useState<Order>();
   const [trace, setTrace] = useState<Trace[]>([]);
@@ -98,7 +100,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
         setOrder(old => latestOrder(old, event.order));
         setPaused(false);
         break;
-      case "choices": setActiveList(event.revision); append(event); break;
+      case "choices": if(event.skipped)skip(event.skipped); setActiveList(event.revision); append(event); break;
       case "reply":
         if (["NO_MATCH", "DECLINED", "PLACED"].includes(event.code)) setActiveList("");
         append(event);
@@ -228,6 +230,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     <div className={"layout"+((page==="Evals"||page==="AI Safety Lab")?" report":"")}>
       {page==="AI Safety Lab"&&<section className="page evals"><Lab/></section>}
       {page==="Evals"&&<Evals/>}
+      {page==="Pick for me"&&<Pick skip={skipFoods} setSkip={skip} cart={cart} imported={imported} busy={busy}/>}
       {page==="Orders"&&<Orders user={user} cart={cart} added={imported} explore={explore} track={orderId=>{setOrder(undefined);void send({kind:"track",orderId})}}/>}
       {(page==="Browse"||page==="Groups")&&<Dining groups={page==="Groups"} user={user} full={count>0} imported={imported}/>}
       <section className="chat" hidden={page!=="Genie"}>

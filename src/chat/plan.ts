@@ -8,7 +8,7 @@ import type { Constraints } from "../commerce/rules.js";
 const target = z.int().min(1).max(25).optional();
 export const planSchema = z.discriminatedUnion("kind", [
   z.strictObject({kind:z.literal("insight"),topic:z.enum(["detail","budget","compare"]),index:target}),
-  z.strictObject({ kind: z.literal("search"), filters: searchInput, context:z.enum(["refine","search"]).optional() }),
+  z.strictObject({ kind: z.literal("search"), filters: searchInput, pick:z.enum(["balanced","comfort","filling"]).optional(), context:z.enum(["refine","search"]).optional() }),
   z.strictObject({kind:z.literal("guide"),text:z.string().max(360)}),
   z.strictObject({ kind: z.literal("whatIf"), field: z.enum(["money", "time"]), amount: z.int().positive().max(10000) }),
   z.strictObject({ kind: z.enum(["why", "savings"]) }),
@@ -62,6 +62,9 @@ function rules(raw: string): unknown {
   const pick = text.match(/^(?:please )?(?:(?:add|select|choose|take|option|i want|get me) )?(?:the )?(first|second|third|fourth|fifth|sixth|[1-6](?:st|nd|rd|th)?)(?: one| option| dish)?(?:,? please)?$/);
   if (pick) text = pick[1]!.replace(/^(\d)(?:st|nd|rd|th)$/, "$1");
   const filters: z.input<typeof searchInput> = {};
+  // Narrative origins aren't restaurant filters. Keep the rest of the sentence for limit extraction.
+  text=text.replace(/\b(?:just )?(?:came |got |coming )?back from (?:college|class|school|work|office|the gym|campus)\b/g," ")
+    .replace(/\bno (?:more )?(biryani|dosa|noodles|chaat|rice|paneer|idli|pav|vada|upma|paratha)\b/g,"skip $1");
   const venue = text.match(/\bfrom\s+([^,]+?)(?=,|$|\s+(?:under|below|without|no|in|within|for|up to)\b)/);
   if (venue) {
     filters.restaurantName = venue[1]!.trim();

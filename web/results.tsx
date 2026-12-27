@@ -1,7 +1,7 @@
 import type { Event, Choice, MatchInfo } from "../src/chat/contracts.js";
 import type { Send } from "./cards.js";
 
-function FoodArt({ name }: { name: string }) {
+export function FoodArt({ name }: { name: string }) {
   const roll = /dosa|roll|wrap/i.test(name);
   const sweet = /sweet|jamun|dessert|jalebi|kulfi/i.test(name);
   return <svg className="food-art" viewBox="0 0 108 90" role="img" aria-label="Illustrative serving">

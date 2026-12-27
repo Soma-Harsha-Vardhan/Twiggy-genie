@@ -1,3 +1,4 @@
+import {preference} from "./pick-chat.js";
 import { assistantTask, interpret, type Mode } from "./assistant.js";
 import { minimize, reconcile } from "./intent.js";
 import { normalize } from "./normalize.js";
@@ -94,6 +95,8 @@ export class Router {
   ) {
     const start = this.now();
     const local = plan(text);
+    const prefs = preference(text);
+    if(local.kind==="search" && prefs.mood) local.pick=prefs.mood;
     let reason: Reason | undefined;
     const providers: Vendor[] = [];
     let tokens: number | null = 0;
@@ -114,6 +117,8 @@ export class Router {
     signal.throwIfAborted();
     if (local.kind === "search" && !followUp && /\b(those|these|same options)\b/.test(normalize(text)))
       return clarify();
+    // A named veto or direct request for our choice must survive model outages.
+    if(local.kind==="search"&&(prefs.skip.length||prefs.personal))return finish(local,"rules");
     let task = mode
       ? assistantTask(text, local, followUp, mode)
       : minimize(
@@ -205,8 +210,13 @@ export class Router {
         // is not evidence that the full, locally validated request is vague.
         if (candidate === "clarify") {
           reason = "model_clarification";
-          if (task.assistant) return clarify();
+          if (task.assistant && !(local.kind==="search"&&local.pick)) return clarify();
           return finish(local, "rules");
+        }
+        if (candidate.kind === "search" && local.kind === "search" && local.pick) {
+          candidate.pick = local.pick;
+          if (local.filters.sortBy === "lowestPrice" || local.filters.sortBy === "highestRating")
+            candidate.filters.sortBy = local.filters.sortBy;
         }
         return finish(candidate, vendor);
       }

@@ -1,3 +1,5 @@
+import {pickFromMenu,preference} from "./pick-chat.js";
+import {decide} from "./pick.js";
 import { compare, describe } from "./questions.js";
 import { Rejection } from "./client.js";
 import { randomUUID } from "node:crypto";
@@ -21,6 +23,8 @@ export class Conversation {
   requestedQuantity: number | undefined;
   focus: Choice | undefined;
   lastOrder: string | undefined;
+  private avoid: string[]=[];
+
 
   async turn(input: Action, call: Call, emit: Emit, planned?: Plan) {
     const state = this;
@@ -131,7 +135,7 @@ export class Conversation {
         const item = intent.index ? options[intent.index - 1] : (focused ?? options[0]);
         if (item)
           return reply(
-            (!intent.index && !focused && options.length > 1 ? "My first suggestion is " : "") + describe(item),
+            (!intent.index && !focused && options.length > 1 ? "My first suggestion · " : "") + describe(item),
             "EXPLAINED",
           );
         if (intent.index)
@@ -288,6 +292,34 @@ export class Conversation {
         return discover(alternative);
       case "search": {
         const raw=input.kind==="message"?input.text:"";
+        const prefs=preference(raw);
+        const mood=prefs.mood??intent.pick;
+        if(mood){
+          const prior=this.list;
+          const fresh={...intent.filters};
+          const explicit=prefs.target;
+          if(explicit)fresh.dishName=explicit;else delete fresh.dishName;
+          if(fresh.sortBy==="fastestDelivery"&&!/fastest|quickest|soonest/i.test(raw)) fresh.sortBy="highestRating";
+          const reuse=prefs.personal&&!prior?.replace&&prior?.items.length&&!explicit&&fresh.quantity===1&&
+            ![fresh.maxPrice,fresh.priceBelow,fresh.cuisine,fresh.restaurantName,fresh.diet,fresh.maxEtaMinutes,fresh.minSpiceLevel,fresh.maxSpiceLevel,fresh.excludeAllergens].some(v=>v!==undefined);
+          this.avoid=[...new Set([...this.avoid.filter(a=>!explicit.includes(a)),...prefs.skip])].slice(-12);
+          const excluded=this.avoid.length?"Skipping "+this.avoid.join(", ")+". ":"";
+          this.list=undefined;
+          const result=reuse?decide(prior.items,"balanced",this.avoid,10):
+             await pickFromMenu(fresh,await cart(),call,mood,this.avoid);
+          if(!result)return reply(excluded+"I couldn't find a pick within the current limits. You can change the mood or skipped dishes in Pick for me.","NO_MATCH");
+          const {winner,reason,trade}=result;
+          const intro=mood==="comfort"?"Sorry it’s been a rough day. ":mood==="filling"?"For a hearty meal, ":"";
+          const revision=randomUUID();
+
+          const pickReason=reuse&&prior.pickReason?prior.pickReason:[reason,trade].filter(Boolean).join(" ");
+          this.list={revision,filters:reuse?prior.filters:fresh,items:[winner],pickReason};
+          reply(excluded+intro+"I’d pick "+winner.name+" at "+winner.restaurant+" for ₹"+winner.totalPrice+
+            " · "+winner.etaMinutes+" min · "+winner.rating+"/5. "+pickReason,"PICK");
+          emit({type:"choices",revision,items:[winner],swap:false,skipped:[...this.avoid]});
+          return;
+        }
+        this.avoid=[];
         const filters = refine(this.list,intent.filters,raw,intent.context);
         if ((filters.minSpiceLevel ?? 0) > (filters.maxSpiceLevel ?? 5))
           return ask("Should I search for mild or spicy options?");

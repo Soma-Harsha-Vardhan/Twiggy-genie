@@ -26,6 +26,7 @@ function receipt(found: Output<"search_restaurants">, filters: Filters, profile:
 
 export type List = {
   revision: string; items: Choice[]; filters: Filters;
+  pickReason?: string;
   replace?: { dishId: string; version: number };
   next?: { remaining: Choice[]; pages: number; info: MatchInfo; decision: Receipt | undefined };
 };

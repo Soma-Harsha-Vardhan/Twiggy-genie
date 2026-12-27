@@ -1,5 +1,6 @@
 const icons = {
   Genie: "M12 2C13.5 9 15 10.5 22 12Q14 13 12 22Q10 13 2 12Q10 10 12 2ZM20 2v4m-2-2h4",
+  "Pick for me": "M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM7 8h.2M12 12h.2M17 16h.2",
   Browse: "M3 21h18M5 21V11m14 0v10M3 8l2-5h14l2 5a3 3 0 0 1-6 0a3 3 0 0 1-6 0a3 3 0 0 1-6 0ZM9 21v-6h6v6",
   Groups: "M2 20v-2q0-5 7-5t7 5v2M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M16 4q5 3 0 6m2 4q4 1 4 6",
   Orders: "M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2ZM9 9h6m-6 4h4",
@@ -29,5 +30,5 @@ export function Icon({ name }: { name: keyof typeof icons }) {
     </svg>
   );
 }
-export const pages = ["Genie", "Browse", "Groups", "Orders", "AI Safety Lab", "Evals"] as const;
+export const pages = ["Genie", "Pick for me", "Browse", "Groups", "Orders", "AI Safety Lab", "Evals"] as const;
 export type Page = (typeof pages)[number];

@@ -16,6 +16,8 @@ All purchases, payments and delivery events are simulated. Allergen checks use t
 
 | Try this | What to look for |
 | --- | --- |
+| “I’m bored of eating biryani every day. What else would you recommend?” | Genie skips biryani variants and picks one alternative. Follow with “Which would you personally choose and why?” |
+| Open **Pick for me** under Genie. Choose **Hearty**, **Lowest price** and slide **Extra wait** from 0 to 10 minutes. | Compare one pick with the fastest eligible meal. Skip a dish family to try again. Only **Add** changes the cart. |
 | “It's lunch time. I want something good for lunch with high rating under 500 rupees.” | Recommendations ranked by dish rating. The strict limit is ₹499. |
 | Choose **Fastest** or **Lowest price** below the results. | A new search keeps the same constraints. Stale selection buttons expire. |
 | “How does pulao differ from biryani?” | With an available AI provider, Food guide gives a general explanation. **Behind this answer** shows the route. |
@@ -113,8 +115,8 @@ npm.cmd run eval:simulated
 
 | Local check | Observed result |
 | --- | --- |
-| Unit and API tests | 149 passed, including a seeded set of 96 prompt variations with a simulated planner |
-| PostgreSQL integration | 124 passed, including 15 MCP rehearsal scenarios |
+| Unit and API tests | 152 passed, including a seeded set of 96 prompt variations with a simulated planner |
+| PostgreSQL integration | 126 passed, including 15 MCP rehearsal scenarios |
 | Separate randomized rehearsal | 15/15 passed in a repeat run |
 | Official sample prompts | 34/40 in each offline mode, zero scorer-detected violations |
 
@@ -141,3 +143,4 @@ The six incomplete cases were 5, 6, 15, 20, 29 and 34. Case 5 exceeded the confi
 | 2026-12-27 | OpenAI Codex | Phase 10.2 added consent-based audio transcription, share breakdowns and an arrival deadline check. | Local PostgreSQL, Chromium with test audio and a simulated transcript. Physical microphone and live transcription require a device check. |
 | 2026-12-27 | OpenAI Codex | Phase 10.3 added order lookup, price comparisons, fresh picks and conversational mealtime searches. | Regression tests cover meal parsing, cancellation and recommendation rotation. |
 | 2026-12-27 | OpenAI Codex | Phase 10.4 traced an over-specific lunch search, added structured question routing, a general food guide, ranking controls, documentation and architecture artwork. | Local PostgreSQL, simulated provider responses, browser checks and offline samples. No live model accuracy claim. |
+| 2026-12-27 | OpenAI Codex | Phase 10.5 added Pick for me, a shared ranking function, food skips and contextual follow-ups. | Local PostgreSQL and Chromium with a simulated provider. Tested meal preferences, strict price limits and allergens. |
