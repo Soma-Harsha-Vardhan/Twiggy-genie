@@ -69,6 +69,16 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
   const [activeList, setActiveList] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const field = editor.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = field.scrollHeight + "px";
+  }, [draft, page]);
+  function sendDraft() {
+    if (!busy && draft.trim()) void send({ kind: "message", text: draft.trim() });
+  }
   const [error, setError] = useState("");
   const [mobile, setMobile] = useState(false);
   const profile = useRef<HTMLDialogElement>(null);
@@ -292,14 +302,25 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
           {!review&&!discover&&!(terminal&&panel==="full")&&<button disabled={busy} onClick={explore}><Icon name="Shuffle"/>Try something new</button>}
           </div>
           <Activity trace={trace} busy={busy} planning={planning} background={background}/>
-          {page==="Genie"&&<Voice busy={busy} write={setDraft} draft={draft} reply={messages.slice().reverse().find(m=>m.type==="reply")?.text??""}/>}
-          <form className="compose" onSubmit={e => { e.preventDefault(); if (draft.trim()) void send({ kind: "message", text: draft.trim() }); }}>
-            <input aria-label="Message Genie" value={draft} onChange={e => setDraft(e.target.value)} maxLength={400} placeholder="Ask about a meal, taste or budget…"/>
-            {busy ? <button type="button" className="primary" onClick={() => active.current?.abort()}>Stop</button> :
-              <button className="primary" disabled={!draft.trim()} aria-label="Send message">↑</button>}
-          </form>
-          <div className="caption">{external&&<select aria-label="AI sharing" value={mode} disabled={busy} onChange={e=>setMode(e.target.value as typeof mode)}>
+          <div className="compose chat-box" role="group" aria-label="Chat composer">
+            <textarea ref={editor} rows={1} aria-label="Message Genie" value={draft} maxLength={400}
+              placeholder="Ask about a meal, taste or budget…"
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  sendDraft();
+                }
+              }}/>
+            {page==="Genie"&&<Voice busy={busy} write={setDraft} draft={draft} reply={messages.slice().reverse().find(m=>m.type==="reply")?.text??""}/>}
+            <div className="chat-actions">
+              {external&&<select aria-label="AI sharing" value={mode} disabled={busy} onChange={e=>setMode(e.target.value as typeof mode)}>
             <option value="limited">AI · Food terms</option><option value="question">AI · Full question</option><option value="local">Local only</option></select>}
+              {busy ? <button type="button" className="primary" aria-label="Stop reply" onClick={() => active.current?.abort()}><Icon name="Stop"/></button> :
+                <button type="button" className="primary" onClick={sendDraft} disabled={!draft.trim()} aria-label="Send message">↑</button>}
+            </div>
+          </div>
+          <div className="caption">
             <small>{!external?"AI providers off":mode==="local"?"Chat stays on this server":mode==="question"?"Gemini or Groq may receive your question. Leave out personal details.":"Only selected words go to Gemini or Groq"} · Simulated orders</small></div>
         </div>
       </section>

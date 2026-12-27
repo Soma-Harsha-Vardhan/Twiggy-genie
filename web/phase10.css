@@ -504,3 +504,39 @@
 .cart-request {background:#fff2e4;color:#71350f;border-radius:12px;padding:10px 13px;font-size:.9rem;line-height:1.55;margin:6px 0 12px;overflow-wrap:anywhere}
 .cart-request button {display:block;padding:5px 0;text-decoration:underline;text-underline-offset:3px}
 .voice-tools > button svg {width:19px;height:19px;color:#a43b14;stroke-width:2}
+
+/* One composer, with the draft above its controls. */
+.compose.chat-box {
+  display:grid;grid-template-columns:1fr auto;align-items:center;
+  padding:11px 12px 9px;gap:6px;border-radius:23px;container-type:inline-size;
+}
+.chat-box:focus-within {box-shadow:0 0 0 2px #116c651a}
+.chat-box textarea {
+  grid-column:1/-1;width:100%;min-height:46px;max-height: min(150px,24vh);
+  padding:4px 6px;font:inherit;line-height:1.5;resize:none;
+  border:0;outline:0;background:transparent;color:inherit;
+}
+.chat-box .voice-tools {grid-row:2;grid-column:1;gap:3px}
+.chat-box .voice-tools > button,.chat-box .voice-tools > button.recorder {
+  background:transparent;border:0;padding:6px 9px;min-height:38px;
+  color:#493d35;font-size:.8rem;border-radius:20px;box-shadow:none;
+}
+.chat-box .voice-tools > button:hover:not(:disabled) {background:#fff1e1}
+.chat-box .chat-actions {grid-row:2;grid-column:2;display:flex;align-items:center;gap:7px}
+.chat-actions select {
+  margin:0;padding:6px;width:auto;background:transparent;border:none;
+  font-size:.8rem;font-weight:600;color:#51473f;min-height:36px;
+}
+.chat-actions .primary {
+  width:40px;height:40px;border-radius:50%;padding:0;display:grid;place-items:center;
+  line-height:1;font-size:1.45rem;
+}
+.chat-box .voice-hint {grid-column:1/-1;grid-row:3;font-size:.72rem;color:#706457;overflow-wrap:anywhere}
+.dock .caption small {max-width:100%}
+@container (max-width:570px) {
+  .chat-box .voice-tools > button,.chat-box .voice-tools > button.recorder {
+    font-size:0;gap:0;padding:0;justify-content:center;width:38px;
+  }
+  .chat-actions select {font-size:.74rem;max-width:32cqw;padding:2px}
+  .chat-box .voice-tools,.chat-actions {gap:1px}
+}

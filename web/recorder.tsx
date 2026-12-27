@@ -163,7 +163,7 @@ export function Recorder({ write, disabled }: { write: (text: string) => void; d
   }
   return (
     <>
-      <button type="button" className="recorder" disabled={disabled} onClick={open}>
+      <button type="button" className="recorder" title="Record voice" disabled={disabled} onClick={open}>
         <Icon name="Mic"/>Record voice
       </button>
       <dialog ref={panel} aria-label="Record voice" className="record-panel" onCancel={clear} onClose={clear}>

@@ -290,6 +290,7 @@ export function Voice({
     window.speechSynthesis.speak(u);
   }
   return (
+    <>
     <div className="voice-tools">
       <Recorder write={write} disabled={busy||recording||!!draft}/>
       {
@@ -297,17 +298,18 @@ export function Voice({
           type="button"
           disabled={busy || (!!draft && !recording)}
           onClick={listen}
-          title="Your browser may process audio remotely. Dictation only fills an empty draft."
+          title={recording ? "Stop mic" : Engine ? "Dictate into an empty draft" : "Voice help"}
         >
           <Icon name={recording ? "Stop" : "Sound"}/>{recording ? "Stop mic" : Engine ? "Dictate" : "Voice help"}
         </button>
       }
       {window.speechSynthesis && (
-        <button onClick={speak} disabled={recording || (!reply && !reading)} title={reply ? "Read the latest reply" : "Available after Genie replies"}>
+        <button type="button" onClick={speak} disabled={recording || (!reply && !reading)} title={reading ? "Stop audio" : reply ? "Read aloud" : "Read aloud after Genie replies"}>
           <Icon name={reading ? "Stop" : "Speaker"}/>{reading ? "Stop audio" : "Read aloud"}
         </button>
       )}
-      <small role="status">{message || (Engine ? "Browser may process voice online." : fallback)}</small>
     </div>
+    <small className="voice-hint" role="status">{message || (Engine ? "Browser may process voice online." : fallback)}</small>
+    </>
   );
 }
