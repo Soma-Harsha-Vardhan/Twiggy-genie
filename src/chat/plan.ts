@@ -12,7 +12,7 @@ export const planSchema = z.discriminatedUnion("kind", [
   z.strictObject({kind:z.literal("guide"),text:z.string().max(360)}),
   z.strictObject({ kind: z.literal("whatIf"), field: z.enum(["money", "time"]), amount: z.int().positive().max(10000) }),
   z.strictObject({ kind: z.enum(["why", "savings"]) }),
-  z.strictObject({ kind: z.literal("ask"), question: z.string().max(160) }),
+  z.strictObject({ kind: z.literal("ask"), question: z.string().max(160), portionSearch: searchInput.optional() }),
   z.strictObject({ kind: z.literal("select"), index: target }),
   z.strictObject({ kind: z.literal("set"), index: target, quantity: z.int().min(1).max(20) }),
   z.strictObject({ kind: z.literal("remove"), index: target }),
@@ -65,7 +65,7 @@ function rules(raw: string): unknown {
   // Narrative origins aren't restaurant filters. Keep the rest of the sentence for limit extraction.
   text=text.replace(/\b(?:just )?(?:came |got |coming )?back from (?:college|class|school|work|office|the gym|campus)\b/g," ")
     .replace(/\bno (?:more )?(biryani|dosa|noodles|chaat|rice|paneer|idli|pav|vada|upma|paratha)\b/g,"skip $1");
-  const venue = text.match(/\bfrom\s+([^,]+?)(?=,|$|\s+(?:under|below|without|no|in|within|for|up to)\b)/);
+  const venue = text.match(/\bfrom\s+([^,]+?)(?=,|$|\s+(?:under|below|without|no|in|within|for|up to|(?:with )?(?:quantity|qty))\b)/);
   if (venue) {
     filters.restaurantName = venue[1]!.trim();
     text = text.replace(venue[0], "").replace(/whatever they recommend/g, "");
@@ -135,11 +135,20 @@ function rules(raw: string): unknown {
   // Remove a leading request phrase only after checking commands and restrictions.
   // This cannot turn a search into a selection or checkout action.
   text = text.replace(/^(?:please[ ,]+)?(?:(?:can|could|would) you (?:please )?)?(?:show me|find me|bring me|get me|i need|i want|(?:can|could|may) i (?:get|have|order))\s+/, "");
+  // Keep standalone "quantity 2" as a cart edit. Here a quantity belongs to a dish search.
+  const counts: number[] = [];
+  text = text.replace(/\b(?:with\s+)?(?:quantity|qty)\b(?:\s+(?:of|is))?(?:\s*=?\s*(\d+)\b(?:\s+portions?\b)?)?/g,
+    (_, count) => {
+      counts.push(Number(count));
+      return " ";
+    }).trim();
   const quantity = text.match(/\bfor (\d+)\b(?: (?:people|persons|guests|diners)\b)?|^(?:(?:please |can you )?(?:order|get me|add|i want|mujhe) )?(\d+)\s+(?:portions? of )?/);
   if (quantity) {
-    filters.quantity = Number(quantity[1] ?? quantity[2]);
+    counts.push(Number(quantity[1] ?? quantity[2]));
     text = text.replace(quantity[0], " ");
   }
+  const needsCount = counts.some(n => !Number.isInteger(n) || n < 1 || n > 20 || n !== counts[0]);
+  if (!needsCount && counts.length) filters.quantity = counts[0]!;
   if (/\d/.test(text)) return ask("How many portions do you want, from 1 to 20?");
   if (/\bjain\b/.test(text)) filters.diet = "jain";
   else if (/\bveg(?:etarian)?\b/.test(text.replace(/non[- ]veg/g, ""))) filters.diet = "veg";
@@ -167,6 +176,11 @@ function rules(raw: string): unknown {
     .replace(/[,!?]/g, " ").replace(/\b(?:non[- ]?veg|vegetarian|veg(?! (?:dum biryani|manchurian|hakka noodles))|eggetarian|jain|mild|spicy|teekha|teekhi|tikha|cheapest|sasta|fastest|lowest price|top rated|highest rated|best rated|for the office|i am|i want|get me|order|show me|find|suggest|recommend|please|some|something|nice|good|food|light|lunch|dinner|breakfast|meal|that|arrives?|in|within|delivery|and|a|an|the|mujhe|kuch|khana|dikhao|chahiye|mein|me|aur|rupees?)\b/g, " ")
     .replace(/\s+/g, " ").trim();
   if (text.length > 0) filters.dishName = text;
+  if (needsCount) {
+    const prompt = ask("How many portions do you want, from 1 to 20?");
+    return filters.dishName || filters.cuisine || filters.restaurantName
+      ? { ...prompt, portionSearch: filters } : prompt;
+  }
   if (!Object.keys(filters).length && !/fastest/i.test(raw)) {
     return /\bkuch\b/.test(raw) ? ask("Kaunsa khana chahiye?") : clarify();
   }

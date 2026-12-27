@@ -1,3 +1,4 @@
+import { normalize, numbers } from "./normalize.js";
 import {pickFromMenu,preference} from "./pick-chat.js";
 import {decide} from "./pick.js";
 import { compare, describe } from "./questions.js";
@@ -20,6 +21,7 @@ export class Conversation {
   alternative: Filters | undefined;
   question: { change: Edit; version: number } | undefined;
   choosingMenu = false;
+  private portionSearch: Filters | undefined;
   requestedQuantity: number | undefined;
   focus: Choice | undefined;
   lastOrder: string | undefined;
@@ -61,6 +63,8 @@ export class Conversation {
     const question = this.question;
     const choosingMenu = this.choosingMenu;
     this.choosingMenu = false;
+    const pendingSearch = this.portionSearch;
+    this.portionSearch = undefined;
     const requested = this.requestedQuantity;
     this.requestedQuantity = undefined;
     this.question = undefined;
@@ -75,7 +79,17 @@ export class Conversation {
       return;
     }
     this.checkout.discard();
-    const intent = input.kind === "message" ? planned ?? plan(input.text) : input;
+    // Only the next direct answer can resume a search. Never interpret it as an item index.
+    const answer = pendingSearch && input.kind === "message"
+      ? numbers(normalize(input.text)).match(/^(?:(?:quantity|qty) )?(\d+)(?: portions?)?$/)
+      : undefined;
+    let intent = input.kind === "message" ? planned ?? plan(input.text) : input;
+    if (pendingSearch && answer) {
+      const quantity = Number(answer[1]);
+      intent = quantity >= 1 && quantity <= 20
+        ? { kind: "search", filters: { ...pendingSearch, quantity } }
+        : { kind: "ask", question: "How many portions do you want, from 1 to 20?", portionSearch: pendingSearch };
+    }
     const alternative = this.alternative;
     this.alternative = undefined;
     const focused = this.focus;
@@ -268,6 +282,7 @@ export class Conversation {
         this.list = undefined;
         return reply("Theek hai. Nothing placed. Your cart is unchanged.", "DECLINED");
       case "ask":
+        this.portionSearch = intent.portionSearch;
         this.list = undefined;
         return ask(intent.question);
       case "review":

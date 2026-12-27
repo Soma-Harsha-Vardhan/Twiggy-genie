@@ -733,3 +733,29 @@ scenario("the picker keeps the strict cart cap and allergen filters on selection
   assert.equal(added.cart?.constraints.priceBelow,300);
   assert.ok(added.cart?.constraints.allergens?.includes("peanut"));
 });
+
+scenario("Hyderabad portion requests return chicken biryani without adding it", async () => {
+  const a = await user({ city: "Hyderabad", diet: "nonveg", allergens: [], budget: 700 });
+  for (const text of ["order me a chicken biryani quantity one", "order me a chicken biryani with quantity 1"]) {
+    const res = await a.send({ kind: "message", text, mode: "limited" });
+    assert.ok(res.choices?.items.length);
+    assert.ok(res.choices.items.every(d => /chicken biryani/i.test(d.name) && d.quantity === 1));
+    assert.equal(res.review, null);
+  }
+  assert.equal((await a.send("cart")).cart?.payable, 0);
+});
+
+scenario("a portion answer resumes the original constrained search and never selects a stale card", async () => {
+  const a = await user({ city: "Hyderabad", diet: "nonveg", allergens: [], budget: 700 });
+  await a.send("dosa");
+  const query = "chicken biryani quantity 21 under ₹300, no peanuts";
+  assert.equal((await a.send(query)).code, "CLARIFY");
+  assert.equal((await a.send("0")).code, "CLARIFY");
+  const first = (await a.send("1")).choices?.items[0];
+  assert.ok(first && first.quantity === 1 && first.totalPrice < 300 && !first.allergens.includes("peanut"));
+  assert.match(first.name, /chicken biryani/i);
+  assert.equal((await a.send("cart")).cart?.payable, 0);
+  assert.equal((await a.send(query)).code, "CLARIFY");
+  await a.send("cart");
+  assert.equal((await a.send("1")).choices, undefined);
+});

@@ -1,6 +1,6 @@
 # Twiggy Genie reference
 
-[Current setup and demo](README.md) · [Architecture](ARCHITECTURE.md) · [AI usage log](README.md#ai-usage-log)
+[Current setup and demo](README.md) · [Architecture](ARCHITECTURE.md)
 
 This reference preserves detailed commands, API examples and earlier walkthroughs. For current AI modes and test counts, use the README. Phase-specific measurements describe earlier builds.
 

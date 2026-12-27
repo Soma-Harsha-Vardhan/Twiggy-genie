@@ -6,7 +6,9 @@
 
 [![Request flow from a browser and an external client through eight MCP tools to PostgreSQL](docs/architecture.svg)](docs/architecture.svg)
 
-The diagram follows the ordering path. React submits chat events to Express. An external assistant connects directly to the Streamable HTTP endpoint. The browser's chat agent also uses an MCP client, with a delegated credential tied to the caller. Both paths reach the same policy and commerce services. Browse, group rooms, history and voice use authenticated companion HTTP routes.
+[Open the full-size diagram](docs/architecture.svg)
+
+Follow the top row from a browser request to the shared commerce service. The external assistant enters through the MCP endpoint. The lower row separates evaluation, persistent records and delivery updates. React submits chat events to Express. An external assistant connects directly to the Streamable HTTP endpoint. The browser's chat agent also uses an MCP client, with a delegated credential tied to the caller. Both paths reach the same policy and commerce services. Browse, group rooms, history and voice use authenticated companion HTTP routes.
 
 **Example request** — “It's lunch time. I want something good for lunch with high rating under 500 rupees.”
 
@@ -15,6 +17,10 @@ The diagram follows the ordering path. React submits chat events to Express. An 
 3. Search the menu through MCP. Enforce city, open status, diet, listed allergens, whole-quantity price and delivery time together. Return eligible items with a list revision.
 4. Selecting **Fastest** reissues the search with a different sort key, keeps the constraints and issues a new revision. A click from the older list cannot add an item.
 5. Cart changes and purchase approval use their own validated actions. A new message discards any outstanding review before planning begins.
+
+### How Genie resolves portions
+
+“Order me a chicken biryani with quantity one” starts a search for one portion. A standalone “quantity two” remains a cart edit. If a named dish has a missing, conflicting or out-of-range count, the conversation keeps its parsed search filters while asking for a valid count. A direct numeric answer resumes the search. A new request discards that pending question. Neither path can approve a purchase.
 
 ## Language and tool boundaries
 

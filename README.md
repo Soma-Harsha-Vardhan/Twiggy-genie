@@ -1,14 +1,25 @@
-# Twiggy Genie
+# 🍽️ Twiggy Genie
 
 **A food-ordering assistant for the India AI Open · AI Engineer Round 2**
 
-[Open the live demo](https://twiggy-genie-wkoc.onrender.com/) · [System design](ARCHITECTURE.md) · [MCP contracts](REFERENCE.md#tool-contracts) · [API and setup reference](REFERENCE.md#commerce-api) · [AI usage log](#ai-usage-log)
+[Open the live demo](https://twiggy-genie-wkoc.onrender.com/) · [System design](ARCHITECTURE.md) · [MCP contracts](REFERENCE.md#tool-contracts) · [API and setup reference](REFERENCE.md#commerce-api)
 
-Ask for a highly rated lunch under ₹500. Change your mind about speed. Open an external MCP client and review the same cart. Twiggy Genie uses one ordering service for all three steps, so switching interfaces keeps the same spending limits and dietary checks when you use credentials for the same account.
+Twiggy Genie lets you order food in a browser or through an AI assistant that supports the Model Context Protocol (MCP). Ask for a spicy vegetarian meal under ₹300, within 30 minutes, with no peanuts. Genie checks that **one dish meets every condition**, explains the result and waits for your approval before placing a simulated order.
 
 **120 restaurants · 3,000 dishes · 6 cities · 8 MCP tools**
 
 All purchases, payments and delivery events are simulated. Allergen checks use the supplied labels. Kitchen cross-contact and unlisted ingredients are unknown.
+
+## ✨ Features
+
+- **Genie** understands English and Hinglish. Ask a follow-up, change portions, request a milder swap or review the tool calls behind a reply.
+- **Pick for me** chooses one dish by mood, price or rating. Adjust the extra wait and see what you gain in return. Skip an entire dish family with one click.
+- **Browse** filters city menus by cuisine, price, spice and ETA. Meal suggestions change with the time of day in India.
+- **Decision receipts** show how many dishes survived each filter. If nothing matches, compare changes in cost and time while keeping dietary restrictions.
+- **Live cart** tracks the remaining budget, checks for cheaper alternatives and shows how much time you have before a delivery deadline.
+- **Groups** lets friends join by invite, pick dishes that fit everyone and split the bill equally or by dish. The host confirms the full total.
+- **Orders** shows delivery milestones, cancellations and past prices. Try a replacement in the Rescue simulator without editing a saved order.
+- **AI Safety Lab and Evals** let you run isolated safety checks and replay the steps behind a sample result.
 
 ## Try it in two minutes
 
@@ -37,6 +48,26 @@ For a safety demonstration, switch to a fresh Bengaluru vegetarian demo, exclude
 
 Read the [data model](ARCHITECTURE.md#data-model), [checkout sequence](ARCHITECTURE.md#checkout-sequence) and [trade-offs](ARCHITECTURE.md#engineering-trade-offs).
 
+## 🧰 Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Web | React, TypeScript, Vite and server-sent events (SSE) |
+| Services | Node.js, Express, official MCP TypeScript SDK and Zod |
+| Storage | PostgreSQL and Prisma |
+| Optional AI | Gemini, Groq, Whisper transcription and browser speech controls |
+
+## 📁 Project structure
+
+| Directory | Responsibility |
+| --- | --- |
+| [web](web/) | Chat, meal picker, browse, groups, orders, voice and evaluation screens |
+| [src/chat](src/chat/) | Intent routing, conversation context and delegated MCP client |
+| [src/mcp](src/mcp/) | Typed tools and Streamable HTTP transport |
+| [src/commerce](src/commerce/) | Cart limits, savings, approval and order lifecycle |
+| [src/auth](src/auth/) · [prisma](prisma/) | Accounts, tokens, database schema, migrations and seed |
+| [scripts](scripts/) · [tests](tests/) | Evaluation runs, MCP rehearsals and regression tests |
+
 ## Connect an MCP client
 
 Use Streamable HTTP at `https://twiggy-genie-wkoc.onrender.com/mcp`. Send `Authorization: Bearer <token>` with every request. Get an isolated evaluator token in PowerShell without printing it.
@@ -59,6 +90,13 @@ Use `$session.token` in the client's private bearer field. Never commit tokens. 
 An external assistant must present the preview, wait for explicit consent and submit the current confirmation ID. The server enforces the confirmation protocol. It cannot observe a person's conversation in another client. See the [example requests](REFERENCE.md#example-tool-calls) and [official client demo](REFERENCE.md#official-client-demonstration).
 
 ## Run locally
+
+Clone the [public repository](https://github.com/Soma-Harsha-Vardhan/Twiggy-genie) and download the [official dataset](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip).
+
+```powershell
+git clone https://github.com/Soma-Harsha-Vardhan/Twiggy-genie.git
+cd Twiggy-genie
+```
 
 Use Node.js 22.16 or newer, npm and an empty PostgreSQL database. Put the official `restaurants.json`, `dishes.json` and `intents.json` in `data/twiggy_genie_v1/`. The competition dataset is distributed separately. Only evaluation and validation use the sample intents.
 
@@ -97,6 +135,7 @@ Set `LLM_ENABLED=true` with `GEMINI_API_KEY`, `GROQ_API_KEY` or both on the serv
 | Area | Available today | Boundary |
 | --- | --- | --- |
 | Genie and Browse | English and Hinglish, typed filters, ranking, comparisons and swaps | Unclear restrictions require clarification. General AI explanations can be wrong. |
+| Pick for me | One recommendation with cost, wait and rating differences | Mood is estimated from dish names. |
 | Groups | Invite link, shared restrictions, individual picks, equal or by-dish shares | Host reviews the whole purchase. Splitting records estimates only. |
 | Orders | Cart synchronization, tracking, cancellation, historical comparison | Accelerated simulator. Rescue exercises run separately. |
 | AI Safety Lab | Interactive checks against the catalogue | The lab and offline Evals do not measure hidden judge tasks. |
@@ -115,32 +154,17 @@ npm.cmd run eval:simulated
 
 | Local check | Observed result |
 | --- | --- |
-| Unit and API tests | 152 passed, including a seeded set of 96 prompt variations with a simulated planner |
-| PostgreSQL integration | 126 passed, including 15 MCP rehearsal scenarios |
-| Separate randomized rehearsal | 15/15 passed in a repeat run |
-| Official sample prompts | 34/40 in each offline mode, zero scorer-detected violations |
+| Unit and API tests | 155 passed, including a seeded set of 96 prompt variations with a simulated planner |
+| PostgreSQL integration | 128 passed, including 15 MCP rehearsal scenarios |
+| Separate randomized rehearsal | 75/75 across five runs of 15 scenarios |
+
+### Sample intent results
+
+Both runs used the same 40 official prompts against the local PostgreSQL test database. The evaluation driver stops before purchase. The simulated planner uses a stub. Timings vary by machine.
+
+| Planner | Task success | Violations | Mean tool calls | Mean time | API cost |
+| --- | --- | --- | --- | --- | --- |
+| Local rules | 34/40 (85%) | 0 | 1.7 | 47.7 ms | ₹0 |
+| Simulated | 34/40 (85%) | 0 | 1.7 | 51.4 ms | ₹0 |
 
 The six incomplete cases were 5, 6, 15, 20, 29 and 34. Case 5 exceeded the configured profile budget. The other five produced no verified preview. A safe stop is still counted as a miss where the scorer expects a preview. The 96 variations test routing and constraint preservation with controlled model responses. They do not estimate live Gemini or Groq accuracy.
-
-## AI usage log
-| Date | Tool | Contribution | Verification |
-| --- | --- | --- | --- |
-| 2026-12-22 | OpenAI Codex | Inspected the repository and dataset, drafted the TypeScript foundation, validation rules, tests and documentation, and ran local checks. | Type checking, dataset validation, automated tests and comparison of file checksums. |
-| 2026-12-22 | OpenAI Codex | Added Phase 2 menu search, delivery and pricing services, isolated evaluation data, and wrote tests and usage examples. | Ran the combined search from PowerShell and the full check suite. |
-| 2026-12-22 | OpenAI Codex | Implemented Phase 2B Express routes, configuration, repository, middleware, search extensions, tests and documentation. | Ran all 59 tests, compiled the server and exercised development and production endpoints with PowerShell. |
-| 2026-12-23 | OpenAI Codex | Added Prisma 7, catalogue migration, transactional seeding, database verification, PostgreSQL repository, readiness and parity tests. | Verified 61 isolated tests and 8 database tests with PostgreSQL 17 locally. Verified a clean build and production startup without dataset files. Neon DNS blocked the remote run. |
-| 2026-12-23 | OpenAI Codex | Added Phase 4 migration, Argon2id authentication, profiles, evaluation and personal tokens, authenticated search, tests and documentation. Reused a loopback connection after intermittent Windows socket resets. | Verified 69 isolated tests, 20 PostgreSQL tests and 19 compiled HTTP requests on an isolated PostgreSQL 17 instance. Prisma reported no schema difference. The developer subsequently confirmed the two-migration Neon baseline. |
-| 2026-12-23 | OpenAI Codex | Implemented Phase 5 carts, checkout, approval stages, order snapshots, timeline and cancellation. Resumed the interrupted review, tightened expiry and cancellation handling and added a PowerShell walkthrough. | 81 isolated and 46 local PostgreSQL tests passed. Verified production compilation, 42 HTTP checks and both walkthrough modes. Neon deployment remains a separate manual step. |
-| 2026-12-23 | OpenAI Codex | Added Phase 6 stateless MCP, typed tools, real client tests, the approval demo and Inspector instructions. | Passed 81 isolated and 58 local PostgreSQL tests. Verified both compiled checkout paths and Inspector CLI list and search. GUI testing remains pending. |
-| 2026-12-25 | OpenAI Codex | Implemented Phase 7 web ordering, plan validation, scoped MCP delegation, approval controls, SSE, evaluation and documentation. | 87 isolated and 68 PostgreSQL tests passed, Chrome desktop and mobile checks passed, 40 official prompts exercised locally. |
-| 2026-12-25 | OpenAI Codex | Resumed Phase 7.1, reproduced the contraction bug, refined planning and recovery, built recommendation receipts and live tracking, added diagnostics and regression tests. | 95 isolated and 73 local PostgreSQL tests passed. Both Chrome layouts reached delivery. Original scorer remained at 34/40 with zero detected violations. |
-| 2026-12-26 | OpenAI Codex | Completed optional Gemini and Groq planning, privacy checks, quota reservations, recovery, trace, opt-in CLI and evaluation comparison. | 191 tests passed. Chrome verified both layouts with intercepted responses. Both evaluations scored 34/40 with zero detected violations. No live model verification. |
-| 2026-12-26 | OpenAI Codex | Replayed discovery and focus regressions, protected local searches, added per-message evidence and authenticated cart notifications. | 201 tests passed. Both offline runs scored 34/40. Chrome verified idle and focus counts, two layouts and cross-client updates. |
-| 2026-12-26 | OpenAI Codex | Implemented Phase 8 trade-offs, filter receipts, what-if searches, cart savings and opt-in replacements in a separate workspace. | Tested against local data and isolated PostgreSQL. Verified desktop and mobile browser flows. |
-| 2026-12-26 | OpenAI Codex | Implemented Phase 9 navigation, quick demo, restaurant filters, collaborative orders, safety checks, evaluation replay, expanded AI routing and the separate Rescue simulator. | Verified against local PostgreSQL, a simulated provider and Chromium. No live keys used. |
-| 2026-12-26 | OpenAI Codex | Tested extra phrasings, group transfer after a concurrent edit, opt-in alternatives and six-city browsing. Refined request parsing and group messages. | 132 unit and 96 database tests passed locally. The original offline evaluations stayed at 34/40 with zero detected violations. |
-| 2026-12-27 | OpenAI Codex | Implemented Phase 10 spending limits, group fixes, navigation, conversational follow-ups, meal planner, split estimates, browser voice controls and randomized MCP rehearsals. | Isolated PostgreSQL, Chromium and offline evaluations. 135 unit and 121 database tests passed. No live provider calls. |
-| 2026-12-27 | OpenAI Codex | Phase 10.2 added consent-based audio transcription, share breakdowns and an arrival deadline check. | Local PostgreSQL, Chromium with test audio and a simulated transcript. Physical microphone and live transcription require a device check. |
-| 2026-12-27 | OpenAI Codex | Phase 10.3 added order lookup, price comparisons, fresh picks and conversational mealtime searches. | Regression tests cover meal parsing, cancellation and recommendation rotation. |
-| 2026-12-27 | OpenAI Codex | Phase 10.4 traced an over-specific lunch search, added structured question routing, a general food guide, ranking controls, documentation and architecture artwork. | Local PostgreSQL, simulated provider responses, browser checks and offline samples. No live model accuracy claim. |
-| 2026-12-27 | OpenAI Codex | Phase 10.5 added Pick for me, a shared ranking function, food skips and contextual follow-ups. | Local PostgreSQL and Chromium with a simulated provider. Tested meal preferences, strict price limits and allergens. |
