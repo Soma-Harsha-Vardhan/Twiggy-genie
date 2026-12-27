@@ -1,3 +1,4 @@
+import { MealBoard, Split, Voice } from "./extras.js";
 import { DecisionPanel, SavingsPanel } from "./decisions.js";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,12 +12,13 @@ import { cartUpdates } from "./cart-sync.js";
 import { Tracking } from "./tracking.js";
 import { latestOrder } from "./timeline.js";
 import { Dining } from "./dining.js";
-import { Evals } from "./evals.js";
+import { Evals, Lab } from "./evals.js";
 import { Orders } from "./orders.js";
 import { Icon, pages, type Page } from "./icons.js";
 import { Plate } from "./plate.js";
 import "./style.css";
 import "./studio.css";
+import "./phase10.css";
 
 type Message = Extract<Event, { type: "choices" | "menu" | "reply" }> | { type: "user"; text: string };
 const examples: [string, string][] = [
@@ -151,6 +153,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
     const last = messages.at(-1);
     const feed = end.current?.closest(".feed");
     if (!feed || page!=="Genie") return;
+    if(!messages.length&&!order&&!review){feed.scrollTop=0;return}
     if(order&&!review&&messages.length===0){feed.querySelector(".tracking")?.scrollIntoView();return}
     const target = review ? feed.querySelector(".quote") : last?.type === "choices"
       ? Array.from(feed.querySelectorAll(".options")).at(-1)?.previousElementSibling
@@ -193,13 +196,14 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
 
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   return <main className="workspace">
-    <header><Logo/><nav aria-label="Main">{pages.map(item=><button key={item} aria-current={page===item?"page":undefined} onClick={()=>{setPage(item);setMobile(false)}}><Icon name={item}/>{item}</button>)}</nav><div className="actions">
+    <header><Logo/><nav aria-label="Main">{pages.map(item=><button key={item} aria-label={item} aria-current={page===item?"page":undefined} onClick={()=>{setPage(item);setMobile(false)}}><Icon name={item}/><span>{item}</span></button>)}</nav><div className="actions">
 
       <button className="location" onClick={() => profile.current?.showModal()}><Icon name="Pin"/>{user.profile.city} ⌄</button>
       <button className="avatar" title="Profile and sign out" aria-label="Edit profile" onClick={() => profile.current?.showModal()}>{user.accountType==="evaluation"?"G":user.name[0]?.toUpperCase()}</button>
         <button className="mobile" aria-controls="basket" aria-expanded={mobile} onClick={() => setMobile(!mobile)}>Cart ({count})</button>
     </div></header>
-    <div className={"layout"+(page==="Evals"?" report":"")}>
+    <div className={"layout"+((page==="Evals"||page==="AI Safety Lab")?" report":"")}>
+      {page==="AI Safety Lab"&&<section className="page evals"><Lab/></section>}
       {page==="Evals"&&<Evals/>}
       {page==="Orders"&&<Orders user={user} track={orderId=>{setOrder(undefined);void send({kind:"track",orderId})}}/>}
       {(page==="Browse"||page==="Groups")&&<Dining groups={page==="Groups"} user={user} full={count>0} imported={imported}/>}
@@ -210,12 +214,15 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
             <h1>What's cooking{user.accountType==="evaluation"?"":","}<br/><i>{user.accountType==="evaluation"?"today":user.name.split(" ")[0]}?</i></h1>
             <p>Tell me what you’re craving. I’ll check the menu, price and delivery time.</p></div>
             <Plate/></div>
+            <MealBoard cart={cart} imported={imported}/>
             <div className="row"><h3>Start with a craving</h3><button onClick={()=>setPage("Browse")}>Browse menus →</button></div>
             <div className="prompts">{examples.map(([title,text]) => <button key={title} disabled={busy} onClick={() => send({ kind: "message", text })}><b>{title} ↗</b>{text}</button>)}</div>
           </div>}
           <fieldset disabled={busy}>
             {messages.map((m, i) => {
-              if (m.type === "choices") return <Results key={m.revision} {...m} active={activeList === m.revision} send={send}/>;
+              if (m.type === "choices") return <div key={m.revision}><Results {...m} active={activeList === m.revision} send={send}/>
+                {m.revision===activeList&&<div className="chips"><button onClick={()=>send({kind:"message",text:"What is this dish?"})}>Explain this dish</button>
+                  {m.items.length>1&&<button onClick={()=>send({kind:"message",text:"Compare these"})}>Compare options</button>}</div>}</div>;
               if (m.type === "menu") return <details key={i} open><summary>{m.menu.restaurant.name}</summary>
                 {m.menu.dishes.map(d => <p key={d.id}>{d.name} · ₹{d.price} · {d.dietaryEligible && d.withinBudget ? "Fits profile" : "Restricted"}</p>)}</details>;
               return <div className={"bubble " + m.type} key={i}>{m.text}
@@ -240,16 +247,17 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
         <div className="dock">
           {error && <p role="alert">{error}</p>}
           <Activity trace={trace} busy={busy} planning={planning} background={background}/>
+          {page==="Genie"&&<Voice busy={busy} write={setDraft} draft={draft} reply={messages.slice().reverse().find(m=>m.type==="reply")?.text??""}/>}
           <form className="compose" onSubmit={e => { e.preventDefault(); if (draft.trim()) void send({ kind: "message", text: draft.trim() }); }}>
             <input aria-label="Message Genie" value={draft} onChange={e => setDraft(e.target.value)} maxLength={400} placeholder="Ask Genie for a dish or a swap…"/>
             {busy ? <button type="button" className="primary" onClick={() => active.current?.abort()}>Stop</button> :
               <button className="primary" disabled={!draft.trim()} aria-label="Send message">↑</button>}
           </form>
           <div className="caption">{external&&<button title="Prefer AI for eligible food searches or use automatic routing for complex requests" aria-pressed={preferAI} onClick={()=>setPreferAI(!preferAI)}>{preferAI?"Prefer AI":"Auto routing"}</button>}
-            <small>{external?"Gemini or Groq may process limited food preferences · ":"English & Hinglish · "}Simulated orders</small></div>
+            <small>{external?"Gemini or Groq may process limited food preferences · ":"AI providers off · "}Simulated orders</small></div>
         </div>
       </section>
-      <aside hidden={page==="Evals"&&!mobile} id="basket" aria-label="Shopping cart" className={mobile ? "open" : ""} onKeyDown={e => {
+      <aside hidden={(page==="Evals"||page==="AI Safety Lab")&&!mobile} id="basket" aria-label="Shopping cart" className={mobile ? "open" : ""} onKeyDown={e => {
         if (e.key === "Escape" && mobile) {
           setMobile(false);
           document.querySelector<HTMLButtonElement>('[aria-controls="basket"]')?.focus();
@@ -259,6 +267,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
         <p className="restrictions">{user.profile.diet} · {user.profile.allergens.length ? "No " + user.profile.allergens.join(", ") : "No exclusions"}</p>
         <fieldset disabled={busy}><Basket cart={cart} send={send}/></fieldset>
         <div className="balance">
+          <Split total={cart?.payable ?? 0}/>
           <Budget cart={cart} saved={user.profile.budget}/>
           {cart?.safety.allowed && <button className="save-check" disabled={busy} onClick={() => send({ kind: "savings" })}>Check cart savings</button>}
           <button className="primary" disabled={busy || !cart?.safety.allowed} onClick={() => send({ kind: "review" })}>Review order →</button>

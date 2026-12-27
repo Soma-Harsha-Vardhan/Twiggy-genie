@@ -50,8 +50,9 @@ test("Dining and rollback sandbox", { skip: !local }, async (t) => {
   );
   const venue = menu.find((r) => r.open && r.dishes.some((d) => d.price <= 300))!;
   const dishId = venue.dishes.find((d) => d.price <= 300)!.id;
-  const { code } = (await post({ kind: "create", alias: "A", title: "Test", restaurantId: venue.id }).expect(200))
-    .body.data;
+  const { code } = (
+    await post({ kind: "create", alias: "A", title: "Test", restaurantId: venue.id }).expect(200)
+  ).body.data;
   await post({ kind: "read", code }, b).expect(409);
   await post({ kind: "join", code, alias: "B" }, b).expect(200);
   await post({ kind: "pick", code, dishId: "D9999", quantity: 1 }, b).expect(409);
@@ -70,8 +71,9 @@ test("Dining and rollback sandbox", { skip: !local }, async (t) => {
   assert.equal((await get("cart", b)).body.data.items.length, 0);
   await post(transfer).expect(409);
   const before = (await get("cart")).body.data;
-  const again = (await post({ kind: "create", alias: "A", title: "Second", restaurantId: venue.id }).expect(200))
-    .body.data.code;
+  const again = (
+    await post({ kind: "create", alias: "A", title: "Second", restaurantId: venue.id }).expect(200)
+  ).body.data.code;
   const retry = (await post({ ...pick, code: again }).expect(200)).body.data;
   await post({ ...transfer, code: again, version: retry.version }).expect(409);
   const code2 = (
@@ -90,6 +92,48 @@ test("Dining and rollback sandbox", { skip: !local }, async (t) => {
     .set("Authorization", a)
     .send({ key: "budget", userId: "unknown" })
     .expect(400);
+  await t.test("two profiles share current limits and the exact transferred order lifecycle", async () => {
+    const host = "Bearer " + (await auth.evaluate({ ...profile, budget: 500 }));
+    const guest = "Bearer " + (await auth.evaluate({ ...profile, budget: 500, allergens: ["gluten"] }));
+    const req = (path: string, body: object = {}) =>
+      request(app)
+        .post("/api/" + path)
+        .set("Authorization", host)
+        .send(body);
+    const create = { kind: "create", title: "Lunch", alias: "Alex", restaurantId: "R001" };
+    const key = (await post(create, host).expect(200)).body.data.code;
+    const enter = { kind: "join", code: key, alias: "Sam" };
+    const read = async (who = guest) => (await post({ kind: "read", code: key }, who).expect(200)).body.data;
+    await post(enter, guest).expect(200);
+    const group = await read(host);
+    assert(!group.eligible.includes("D0010") && !group.eligible.includes("D0003"));
+    assert(group.eligible.includes("D0005"));
+    const save = { kind: "pick", code: key, quantity: 1, dishId: "D0005" };
+    await post({ ...save, dishId: "D0010" }, guest).expect(409);
+    await post({ ...save, dishId: "D0003" }, host).expect(409);
+    await post(save, host).expect(200);
+    await post(save, guest).expect(409);
+    await request(app).patch("/api/profile").set("Authorization", host).send({ budget: 800 }).expect(200);
+    assert.equal((await read()).limit, 800);
+    await post(save, guest).expect(200);
+    const ready = await read(host);
+    assert.equal(ready.total, 572);
+    await post({ kind: "transfer", code: key, version: ready.version }, host).expect(200);
+    assert.equal((await read()).outcome, "REVIEW");
+    const quote = (await req("orders/preview").expect(200)).body.data;
+    const order = (await req("orders/place", { confirmationId: quote.confirmationId }).expect(201)).body.data;
+    const sent = await read();
+    assert.equal(sent.outcome, "PLACED");
+    assert(!JSON.stringify(sent).includes(order.id));
+    assert.equal((await get("orders", guest)).body.pagination.total, 0);
+    await req("orders/" + order.id + "/cancel").expect(200);
+    assert.equal((await read()).outcome, "CANCELLED");
+    const again = (await post(create, host).expect(200)).body.data.code;
+    await post({ ...enter, code: again }, guest).expect(200);
+    await post({ kind: "leave", code: again }, guest).expect(200);
+    await post({ kind: "leave", code: again }, host).expect(200);
+    await post(create, host).expect(200);
+  });
   for (const key of labCase.options)
     await t.test(key, async () => {
       const { body } = await request(app)

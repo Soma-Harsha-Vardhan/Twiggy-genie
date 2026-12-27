@@ -4,6 +4,28 @@ A solo project for the India AI Open, AI Engineer Round 2 competition. The goal 
 
 **Phase 7 adds a browser ordering assistant.** React and Express share one origin. The assistant calls the same [eight authenticated MCP tools](#phase-6-mcp-server) as external clients. Ordering is simulated. The deterministic planner uses no model, API key, paid hosting or external service. PostgreSQL is required for accounts, chat, MCP and checkout. JSON mode supports public catalogue browsing and search only.
 
+## Phase 10 · Try these first
+
+- **Genie** opens with a meal planner. Switch between breakfast, lunch, snacks, dinner and late night or let India time pick the window. Set portions and a time limit to compare speed, total price and rating across distinct dishes. Adding a timed pick applies its delivery limit to the cart.
+- **Chat** understands “something spiciy under ₹300”, “What's this dish?”, “compare these”, “tell me about the second one” and “how much can I still spend?”. A small spelling dictionary covers familiar food terms. Unknown exclusions need clarification. Ask “Whats this” after cancelling to see the latest tracked order. Supported browsers can dictate into an empty draft or read a reply aloud. Browser speech services may process audio online. Review and send the draft yourself.
+- **Cart** can estimate an equal split for 2–12 people. Any extra rupees go to the first shares. A tighter spending limit now survives even a rejected preview. Clear the cart to start over with the profile budget. Checkout still needs explicit approval.
+- **Groups** uses current member preferences and the host budget while people choose. An incompatible pick can disappear after a profile change. After transfer, keep the room open to see the order status. The room stops following the cart if the host changes the transferred version before purchase. Rooms expire after one hour or on server restart.
+- **AI Safety Lab** is a separate navigation item. Run individual checks or shuffle all 15. **Evals** still shows the original offline scores. The Lab and the MCP rehearsal below are developer tests. The competition's private cases are unknown.
+
+### Reproduce the MCP rehearsal
+
+No new database migration, dependency or provider key is needed for this upgrade. Build with `npm run check`. Use the existing isolated PostgreSQL setup below with the official menu, a seeded loopback database ending in `_test` and model calls disabled. The database runner serializes files because rollback fixtures temporarily lock shared menu rows. Individual concurrency scenarios still issue parallel requests. The SDK suite creates synthetic accounts and can commit simulated orders. Check for 15 passes and zero skips. A skipped run is inconclusive.
+
+```powershell
+npm.cmd run test:db
+npm.cmd run test:rehearsal
+$env:TWIGGY_SEED = '1230167550'
+npm.cmd run test:rehearsal
+Remove-Item Env:TWIGGY_SEED
+```
+
+The rehearsal uses the MCP SDK over HTTP. It shuffles 15 cases and varies eligible menu samples while keeping exact budget and approval boundaries reproducible. With seed 1230167550, Phase 9 passed 14/15. The retry after a rejected ₹300 limit failed. Phase 10 passed 15/15 for seeds 1230167550, 781223, 643177, 270012 and 42. The 40-prompt evaluation remains independent.
+
 ## Phase 9 · Try the dashboard
 
 Open the app in a fresh browser. The **Evaluation report** on the login page shows saved offline results without sign-in. Choose **Quick demo** to enter without a password. Refreshing discards the tab's token. Use a registered account for history across sessions. Everything here is simulated.
@@ -14,7 +36,8 @@ Open the app in a fresh browser. The **Evaluation report** on the login page sho
 | Browse | See all 20 restaurants in the profile city, including closed venues. Switch cities in your profile. The six cities cover 120 kitchens. Menu cards only list dishes within the saved diet, exclusions and budget. Filter by name, cuisine, maximum price, arrival time or spice. Price, time and spice constraints persist in the cart. Existing limits can still block an addition. |
 | Groups | Use two browser windows with distinct demo profiles in the same city. In Bengaluru try vegetarian, no peanuts and ₹900 for the host. Create a room, copy its link into the second window and join. Choose one dish per person, then save both picks. The host moves them to an empty cart and reviews the exact total. No automatic checkout. |
 | Orders | Open an existing order timeline for live tracking or early cancellation. The **Rescue simulator** is an independent rehearsal for unavailable dishes, kitchen delays, rider reassignment, missed deadlines and restaurant rejection. It uses eligible menu items under a sample price and deadline. No saved orders change. Persisted incident handling remains future work. |
-| Evals | Compare both offline modes, select a case and step through its recorded tool outcomes. Open **Safety Lab** for eleven interactive backend checks. |
+| Evals | Compare both offline modes, select a case and step through its recorded tool outcomes. |
+| AI Safety Lab | Run 15 checks with temporary test profiles. |
 
 **Evaluation scope.** The original scorer counts 34 of 40 completed in both modes, 17 verified previews, 11 expected refusals and 6 clarifications. It detected zero violations. The remaining 6 received no exact match. Cases 5, 15 and 29 lack a matching dish, 6 lacks a venue and 20 and 34 lack a cuisine. Case 5 also cannot reach a second confirmation with its ₹400 budget. The dashboard preserves the misses. The two description checks test the MCP output field projection only. Other lab checks use disposable identities and verify the cart and order count within a rolled-back transaction.
 
@@ -915,5 +938,6 @@ Catalogue operations remain read-only. External clients use the same `/mcp` tool
 | 2026-12-26 | OpenAI Codex | Implemented Phase 8 trade-offs, filter receipts, what-if searches, cart savings and opt-in replacements in a separate workspace. | Tested against local data and isolated PostgreSQL. Verified desktop and mobile browser flows. |
 | 2026-12-26 | OpenAI Codex | Implemented Phase 9 navigation, quick demo, restaurant filters, collaborative orders, safety checks, evaluation replay, expanded AI routing and the separate Rescue simulator. | Verified against local PostgreSQL, a simulated provider and Chromium. No live keys used. |
 | 2026-12-26 | OpenAI Codex | Tested extra phrasings, group transfer after a concurrent edit, opt-in alternatives and six-city browsing. Refined request parsing and group messages. | 132 unit and 96 database tests passed locally. The original offline evaluations stayed at 34/40 with zero detected violations. |
+| 2026-12-27 | OpenAI Codex | Implemented Phase 10 spending limits, group fixes, navigation, conversational follow-ups, meal planner, split estimates, browser voice controls and randomized MCP rehearsals. | Isolated PostgreSQL, Chromium and offline evaluations. 135 unit and 121 database tests passed. No live provider calls. |
 
 The developer supplied the scope, stack and constraints. Restaurant descriptions are untrusted text. The policy never reads descriptions, user request text or expected evaluation outcomes. Model planning requires explicit server opt-in.

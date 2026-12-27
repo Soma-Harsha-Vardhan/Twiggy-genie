@@ -1,3 +1,4 @@
+import { pendingEvents } from "./commerce/orders.js";
 import { randomBytes } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
@@ -36,6 +37,7 @@ export async function browse(repo: MenuRepository, profile: Profile) {
           rating: dish.rating,
           eta: estimateEtaMinutes(dish, { lat, lng }, point),
           diet: dish.veg_type,
+          jain: dish.jain_friendly,
         }))
         .sort((a, b) => a.eta - b.eta || a.price - b.price),
     }))
@@ -47,11 +49,16 @@ const alias = z.string().trim().min(1).max(24);
 const command = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("create"), alias, title: z.string().trim().min(1).max(48), restaurantId }),
   z.strictObject({ kind: z.literal("join"), alias, code }),
-  z.strictObject({ kind: z.literal("pick"), code, dishId: dishId.nullable(), quantity: z.int().min(1).max(10) }),
+  z.strictObject({
+    kind: z.literal("pick"),
+    code,
+    dishId: dishId.nullable(),
+    quantity: z.int().min(1).max(10),
+  }),
   z.strictObject({ kind: z.literal("transfer"), code, version: z.int().nonnegative() }),
   z.strictObject({ kind: z.enum(["read", "leave"]), code }),
 ]);
-function rules(p: Profile) {
+function rules(p: Pick<Profile, "city" | "diet" | "allergens" | "budget">) {
   return { city: p.city, diet: p.diet, allergens: p.allergens, budget: p.budget };
 }
 type Member = { alias: string; rules: ReturnType<typeof rules>; pick: { dish: Dish; quantity: number } | null };
@@ -63,6 +70,9 @@ type Room = {
   host: string;
   members: Map<string, Member>;
   version: number;
+  dishes: Dish[];
+  transferred?: number;
+  outcome?: string;
   status: "open" | "busy" | "sent";
 };
 function fail(message: string): never {
@@ -85,6 +95,14 @@ function present(room: Room, user: string) {
     restaurant: room.venue.name,
     restaurantId: room.venue.id,
     expires: room.expires,
+    outcome: room.outcome ?? "REVIEW",
+    eligible: room.dishes
+      .filter((d) =>
+        [...room.members.values()].every(
+          (m) => m.rules.city === room.venue.city && checkDish(d, m.rules).allowed,
+        ),
+      )
+      .map((d) => d.id),
     status: room.status,
     host: room.host === user,
     total: members.reduce((sum, m) => sum + (m.item ? m.item.quantity * m.item.price : 0), 0),
@@ -118,6 +136,65 @@ function validate(room: Room) {
     profiles: people.map((m) => m.rules),
     ids: [...room.members.keys()],
   };
+}
+
+// Only the host cart revision that received these picks can report an outcome.
+// Do not publish the host's account, private orders, delivery details or checkout credentials.
+async function refreshRoom(db: PrismaClient, room: Room) {
+  if (room.status === "sent" && room.transferred !== undefined) {
+    const cart = await db.cart.findUnique({
+      where: { userId: room.host },
+      select: { id: true, version: true },
+    });
+    if (!cart) return;
+    const order = await db.order.findUnique({
+      where: { cartId_cartVersion: { cartId: cart.id, cartVersion: room.transferred } },
+      select: {
+        createdAt: true,
+        timings: true,
+        events: {
+          orderBy: [{ occurredAt: "asc" }, { status: "asc" }],
+          select: { status: true, occurredAt: true },
+        },
+      },
+    });
+    room.outcome = order
+      ? (pendingEvents(order.createdAt, order.timings, order.events, new Date()).at(-1) ?? order.events.at(-1))!
+          .status
+      : cart.version === room.transferred
+        ? "REVIEW"
+        : "CHANGED";
+    return;
+  }
+  if (room.status !== "open") return;
+  const version = room.version;
+  const profiles = await db.userProfile.findMany({
+    where: { userId: { in: [...room.members.keys()] } },
+    select: { userId: true, city: true, diet: true, allergens: true, budget: true },
+  });
+  if (room.version !== version || room.status !== "open") return;
+  let updated = false;
+  for (const profile of profiles) {
+    const member = room.members.get(profile.userId)!;
+    const current = rules(profile);
+    if (JSON.stringify(current) !== JSON.stringify(member.rules)) {
+      member.rules = current;
+      updated = true;
+    }
+  }
+  if (!updated) return;
+  const people = [...room.members.values()];
+  // A stricter preference can invalidate an existing pick. Release only unsafe picks.
+  for (const m of people) {
+    const pick = m.pick;
+    if (
+      pick &&
+      (pick.dish.price * pick.quantity > m.rules.budget ||
+        people.some((p) => p.rules.city !== room.venue.city || !checkDish(pick.dish, p.rules).allowed))
+    )
+      m.pick = null;
+  }
+  room.version++;
 }
 
 export function diningRoutes(
@@ -164,6 +241,7 @@ export function diningRoutes(
         fail("Close an existing room before creating another.");
       const key = randomBytes(12).toString("hex");
       const room: Room = {
+        dishes: await repo.listDishes(venue.id),
         code: key,
         venue,
         title: action.title,
@@ -184,6 +262,11 @@ export function diningRoutes(
     }
     const room = rooms.get(action.code);
     if (!room) fail("Room closed or expired. Ask the host for a fresh invite.");
+    if (!room.members.has(id) && action.kind !== "join") fail("Join the room first.");
+    if (db && (action.kind === "read" || action.kind === "pick" || action.kind === "join")) {
+      await refreshRoom(db, room);
+      if (rooms.get(room.code) !== room) fail("Room closed. Ask for a fresh invite.");
+    }
     const member = room.members.get(id);
     if (!member && action.kind !== "join") fail("Join the room first.");
     if (action.kind === "read") return res.json({ data: present(room, id) });
@@ -200,16 +283,20 @@ export function diningRoutes(
       }
       return res.json({ data: null });
     }
-    if (profile.city !== room.venue.city) fail("Choose " + room.venue.city + " in your profile before joining.");
+    if (profile.city !== room.venue.city)
+      fail("Choose " + room.venue.city + " in your profile before joining.");
     if (action.kind === "transfer") {
       if (room.host !== id) fail("Only the host can move the group order.");
       if (action.version !== room.version)
-        fail("Someone changed the group order. Wait for the picks to refresh, then review the total and try again.");
+        fail(
+          "Someone changed the group order. Wait for the picks to refresh, then review the total and try again.",
+        );
       if ([...room.members.values()].some((m) => !m.pick)) fail("Wait for everyone to select a dish.");
       const selection = validate(room);
       room.status = "busy";
       try {
-        await service.cart(identity, { kind: "group", ...selection });
+        const moved = await service.cart(identity, { kind: "group", ...selection });
+        room.transferred = moved.cartVersion;
         room.status = "sent";
         room.version++;
       } catch (error) {
@@ -229,8 +316,12 @@ export function diningRoutes(
       }
       if (!member && room.members.size >= 12) fail("Room is full.");
       const next = new Map(room.members);
-      next.set(id, { alias: action.kind === "join" ? action.alias : member!.alias, rules: rules(profile), pick });
-      validate({ ...room, members: next });
+      next.set(id, {
+        alias: action.kind === "join" ? action.alias : member!.alias,
+        rules: rules(profile),
+        pick,
+      });
+      if (pick || action.kind === "join") validate({ ...room, members: next });
       room.members = next;
       room.version++;
     }

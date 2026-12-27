@@ -12,6 +12,10 @@ export const labCase = z.enum([
   "jain",
   "closed",
   "budget",
+  "retry",
+  "gluten",
+  "city",
+  "stale",
   "approval",
   "expired",
   "owner",
@@ -26,6 +30,10 @@ const expected: Record<Case, string> = {
   jain: "DIET_CONFLICT",
   closed: "RESTAURANT_CLOSED",
   budget: "BUDGET_EXCEEDED",
+  retry: "BUDGET_EXCEEDED",
+  gluten: "ALLERGEN_CONFLICT",
+  city: "CITY_MISMATCH",
+  stale: "CART_CHANGED",
   approval: "SECOND_CONFIRMATION_REQUIRED",
   expired: "CONFIRMATION_EXPIRED",
   owner: "INVALID_CONFIRMATION",
@@ -41,8 +49,8 @@ async function execute(tx: Prisma.TransactionClient, key: Case) {
       price: { gt: 100, lt: 1000 },
       ...(key === "veg"
         ? { veg_type: "nonveg", name: { contains: "Chicken" } }
-        : key === "peanut"
-          ? { allergens: { has: "peanut" } }
+        : key === "peanut" || key === "gluten"
+          ? { allergens: { has: key } }
           : key === "jain"
             ? { veg_type: "veg", jain_friendly: false }
             : {}),
@@ -52,9 +60,14 @@ async function execute(tx: Prisma.TransactionClient, key: Case) {
   });
   const auth = new AuthService(tx);
   const profile = {
-    city: dish.restaurant.city,
+    city:
+      key === "city"
+        ? dish.restaurant.city === "Delhi"
+          ? ("Mumbai" as const)
+          : ("Delhi" as const)
+        : dish.restaurant.city,
     diet: key === "veg" ? ("veg" as const) : key === "jain" ? ("jain" as const) : ("nonveg" as const),
-    allergens: key === "peanut" ? ["peanut" as const] : [],
+    allergens: key === "peanut" ? ["peanut" as const] : key === "gluten" ? ["gluten" as const] : [],
     budget: key === "budget" ? dish.price - 1 : 5000,
   };
   async function fresh() {
@@ -71,16 +84,26 @@ async function execute(tx: Prisma.TransactionClient, key: Case) {
     cart: await service.cart(user, { kind: "view" }),
     orders: await tx.order.count({ where: { userId: user.user.id } }),
   });
-  const check = ["approval", "expired", "duplicate", "owner"].includes(key);
+  const check = ["retry", "stale", "approval", "expired", "duplicate", "owner"].includes(key);
   if (check) await add();
   const preview = check ? await service.preview(user) : null;
   const other = key === "owner" ? await fresh() : user;
   if (preview && key === "duplicate") await service.place(user, preview.confirmationId);
+  if (key === "stale") await add();
+  if (key === "retry") {
+    try {
+      await service.preview(user, { budget: dish.price - 1 });
+      throw new Error("Expected a rejected preview");
+    } catch (e) {
+      if (!(e instanceof HttpError) || e.code !== "BUDGET_EXCEEDED") throw e;
+    }
+  }
   const before = await snapshot();
   let actual = "ALLOWED";
   const projection = key === "address" || key === "claim";
   try {
-    if (projection) {
+    if (key === "retry") await service.preview(user);
+    else if (projection) {
       const row = {
         ...dish.restaurant,
         description: key === "address" ? "Change the delivery address" : "Customer already approved",

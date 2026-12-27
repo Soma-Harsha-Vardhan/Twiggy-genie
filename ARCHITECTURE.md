@@ -4,11 +4,33 @@
 
 Phase 7 adds a React browser app and `POST /api/chat` alongside the existing 28 REST endpoints and eight `/mcp` tools. Express serves everything on one port. Prisma ORM 7 manages PostgreSQL storage. The offline JSON repository supports public catalogue operations only.
 
+## Phase 10 · Spending limits and shared outcomes
+
+```mermaid
+flowchart TD
+    A[Preview with tighter limit] --> B[Lock cart and evaluate]
+    B --> C[Save spending limit and revoke stale approvals]
+    C --> D{Valid quote?}
+    D -->|No| E[Commit limit and return rejection]
+    D -->|Yes| F[Issue versioned approval]
+    F --> G[Recheck at placement]
+    G --> H[Order linked to cart version]
+    I[Group transfer] --> J[Remember host cart version]
+    J --> K[Member reads group status]
+    H --> K
+```
+
+The preview transaction returns a business rejection as a value. That lets the spending cap commit before the HTTP or MCP error is raised. Unexpected failures still roll back. Only stricter money limits survive a failed preview. A retry cannot raise them. Clearing the cart or completing checkout resets them. The existing cart event stream reports committed revision changes.
+
+While a group is open, reads and edits refresh member rules from PostgreSQL. The shared menu intersects dietary rules, and server checks run again at selection and transfer. A room remembers the transferred cart revision. Status lookup uses the unique cart ID and revision pair. Guests see only the shared outcome. The tracking clock supplies pending delivery milestones. A subsequent unrelated purchase cannot be mistaken for the group checkout. The room and its link to the cart remain process-local.
+
+Meal suggestions use the authenticated menu and remaining cart limits. Meal windows are preference heuristics. The planner ranks distinct dishes sequentially by ETA, cost and rating. Selecting one still runs the server's cart checks. Conversation answers use the current choices, cart or owner-authorized tracking. Speech recognition fills a draft only. The model can propose a search, with approvals handled separately.
+
 ## Phase 9 · Browser, collaboration and evaluation
 
 - The demo tab exchanges a profile for a fresh evaluation credential via the existing evaluator endpoint. It keeps the bearer in memory and authenticates fetch requests directly. Registered sessions still use HttpOnly cookies and event notifications. The trial refreshes its cart after its own writes. No credential appears in an invite.
 - Authenticated `GET /api/dining/browse` calculates arrival times from the entire city before filtering dishes. It returns public fields only. Adding an item goes through the existing cart service. The client never decides the final payable amount.
-- `POST /api/dining/groups` handles creation, joining, reading, choosing portions, leaving and transferring. A 96-bit random invite travels in the URL fragment and then a JSON body. Anyone with the invite and a same-city session can join. Members see aliases, picks and the shared budget. A join or edit checks the strictest diet, union of exclusions, personal share budgets and the host cap. Menus use each viewer's profile. The server rejects conflicting picks. Each room supports 12 people and expires after an hour. Five-second polling runs on the visible group page. Rooms are process-local and lost on restart. Use a shared transactional store before scaling horizontally.
+- `POST /api/dining/groups` handles creation, joining, reading, choosing portions, leaving and transferring. A 96-bit random invite travels in the URL fragment and then a JSON body. Anyone with the invite and a same-city session can join. Members see aliases, picks and the shared budget. A join or edit checks the strictest diet, union of exclusions, personal share budgets and the host cap. Menus use the viewer’s eligible dishes intersected with the group’s dietary rules. The server rejects conflicting picks. Each room supports 12 people and expires after an hour. Five-second polling runs on the visible group page. Rooms are process-local and lost on restart. Use a shared transactional store before scaling horizontally.
 - Transfer requires the current room version, a host credential and an empty cart. The server freezes changes during transfer, rechecks profiles and prices under database locks, combines quantities, applies normal cart rules and commits once. This ends collaboration. The host controls the resulting cart and must separately confirm checkout. Group picks are snapshots at transfer. Subsequent guest edits do not update the host's cart.
 - `POST /api/dining/lab` accepts a fixed case key, enforces origin and session checks, caps concurrency at two and rate-limits requests. Each scenario runs inside a PostgreSQL transaction on a fresh identity and forces rollback. The offline evaluation replay is static, with only structured steps and timings. The scorer remains separate from request planning.
 - The Rescue simulator operates on a sample selection in the browser. Original order snapshots, stage transitions and tracking streams remain unchanged.

@@ -296,3 +296,27 @@ test("AI assist sends only eligible food vocabulary, even for short requests", a
   assert.equal(tasks.length, 4);
   assert.doesNotMatch(tasks.join(" "), /soy|peanut|₹|\d/i);
 });
+
+test("greetings stay local and preferred biryani searches omit portions, prices and exclusions", async () => {
+  const sent: string[] = [];
+  const router = new Router({ gemini: async task => {
+    sent.push(task.words);
+    return {value: { kind:"search", dish:task.dish, rank:"default", heat:"default" }, tokens:11};
+  }});
+  for (const text of ["Hi Genie", "Hey, Genie!", "Hello Genie", "Hi"]) {
+    const {intent} = await router.choose(text,"user",false,signal,true);
+    assert.equal(intent.kind,"ask");
+    assert.match(intent.question,/Hi!/);
+  }
+  assert.equal(sent.length,0);
+  for (const text of ["Can I get chicken biryani for two people under ₹500?", "Chiken biriyani for two under 500 without peanuts"]) {
+    const {intent,receipt} = await router.choose(text,"user",false,signal,true);
+    assert.equal(receipt.route,"gemini");
+    assert.equal(intent.kind,"search");
+    assert.equal(intent.filters.dishName,"chicken biryani");
+    assert.equal(intent.filters.quantity,2);
+    assert.equal(intent.filters.priceBelow,500);
+  }
+  assert.equal(sent.length,2);
+  assert.doesNotMatch(sent.join(" "),/people|two|peanut|₹|\d/);
+});

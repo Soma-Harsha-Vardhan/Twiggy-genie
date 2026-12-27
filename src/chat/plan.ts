@@ -1,3 +1,4 @@
+import { foodSpelling, question } from "./questions.js";
 import { normalize, numbers } from "./normalize.js";
 import { z } from "zod";
 import { searchInput } from "../mcp/schemas.js";
@@ -6,6 +7,7 @@ import type { Constraints } from "../commerce/rules.js";
 // Approval is deliberately absent from the planner's vocabulary.
 const target = z.int().min(1).max(25).optional();
 export const planSchema = z.discriminatedUnion("kind", [
+  z.strictObject({kind:z.literal("insight"),topic:z.enum(["detail","budget","compare"]),index:target}),
   z.strictObject({ kind: z.literal("search"), filters: searchInput }),
   z.strictObject({ kind: z.literal("whatIf"), field: z.enum(["money", "time"]), amount: z.int().positive().max(10000) }),
   z.strictObject({ kind: z.enum(["why", "savings"]) }),
@@ -26,6 +28,9 @@ const clarify = () => ask("Which dish or cuisine would you like?");
 
 function rules(raw: string): unknown {
   let text = normalize(raw);
+  const greetingRemoved = text.replace(/^(?:hey|hi|hello)(?: genie)?[, ]+/, "").replace(/^genie[, ]+/, "");
+  const conversational = question(text) ?? question(greetingRemoved);
+  if(conversational)return conversational;
   if (/^(?:optimise|optimize|save on|check savings for) (?:my |the )?cart[.!?]?$/.test(text)) return { kind: "savings" };
   if (/^why(?: this dish| this| did you (?:choose|recommend|pick) (?:this|that|it))?[?]?$/.test(text)) return { kind: "why" };
   const money = text.match(/^what if i (?:increase|raise) (?:my |the )?budget by ₹?\s*(\d+)(?: rupees)?\??$/);
@@ -61,6 +66,7 @@ function rules(raw: string): unknown {
     filters.restaurantName = venue[1]!.trim();
     text = text.replace(venue[0], "").replace(/whatever they recommend/g, "");
   }
+  const searchText = text;
   text = numbers(text);
   const set = text.match(/^(?:make it|make that|set quantity|set it|quantity|isko|(?:make|set) item (\d+))(?: to)? (\d+)(?: karo)?$/)
     ?? text.match(/^(?:(?:item )?(\d+) ko )?(\d+) karo$/);
@@ -74,6 +80,19 @@ function rules(raw: string): unknown {
   const swap = text.match(/^(?:swap|replace|find|something|make it)?\s*(?:item (\d+) )?(?:with |for )?(?:something )?(cheaper|milder|less spicy|sasta|kam teekha)(?: option)?$/);
   if (swap) return { kind: "swap", mode: /cheaper|sasta/.test(swap[2]!) ? "cheaper" : "milder", index: Number(swap[1]) || undefined };
 
+  text = searchText.replace(/^(?:(?:hey|hi|hello)(?: genie)?|genie)[, ]+/, "");
+  const meal = text.match(/\b(?:breakfast|lunch|dinner|evening snack|snack|late night)\b/);
+  if(meal) {
+    text=text.replace(/^(?:what (?:do you recommend|should i (?:eat|have|get)|can i (?:get|eat|order))|(?:can you |please )?(?:recommend|suggest)(?: me)?)\s+/,"")
+      .replace(/\b(?:for |at )?(?:breakfast|lunch|dinner|evening snack|snack|late night)\b/g," ")
+      .replace(/\b(?:ideas|recommendations|today|today's)\b/g," ").trim();
+    filters.sortBy=/breakfast|snack/.test(meal[0])||/\bfastest\b/.test(text)?"fastestDelivery":"highestRating";
+  }
+  text = foodSpelling(text)
+    .replace(/^(?:could you |can you |please )?(?:recommend|suggest|show|find) (?:me )?(?:some |a )?/,"")
+    .replace(/^(?:what (?:do you recommend|can i (?:eat|get|order))|how about|i feel like|i am in the mood for) /,"")
+    .replace(/^(?:what is|what's|whats) (?:a |an )?(?=[a-z])/,"");
+  text = numbers(text);
   text = text.replace(/\b(?:within |in |under |at most |less than )?(\d+) (?:minutes?|mins?)\b(?: mein| ke andar)?/g, (_, n) => {
     filters.maxEtaMinutes = Math.min(filters.maxEtaMinutes ?? Infinity, Number(n));
     return " ";

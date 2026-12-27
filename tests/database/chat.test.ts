@@ -606,3 +606,58 @@ scenario("savings require explicit approval and another client's edit invalidate
   assert.equal((await a.send({ kind: "applySavings", revision: fresh.revision })).cart?.payable, 684);
   assert.equal((await b.send(approve(review))).code, "CART_CHANGED");
 });
+
+scenario(
+  "conversational questions describe current dishes and compare without selecting, placing or leaking context",
+  async () => {
+    const a = await user(),
+      b = await user();
+    assert.equal((await b.send("Whats this")).code, "CLARIFY");
+    const search = await a.send("spiciy under 300 within 30 minutes");
+    const first = search.choices!.items[0]!;
+    assert(first.spice_level >= 4 && first.totalPrice < 300);
+    const detail = await a.send("What's this dish?");
+    const answer = detail.events.find((e) => e.type === "reply")?.text;
+    assert(answer?.includes(first.name) && answer.includes("Listed allergens"));
+    const compare = await a.send("Compare these");
+    assert.equal(compare.code, "EXPLAINED");
+    assert.equal((await a.send("What is my remaining budget?")).cart?.payable, 0);
+    const selected = await a.send("second");
+    assert.equal(selected.cart?.items[0]?.dishId, search.choices!.items[1]?.id);
+    const description = await a.send("Tell me about it");
+    assert(description.events.find((e) => e.type === "reply")?.text.includes(search.choices!.items[1]!.name));
+    assert.equal((await b.send("What is this?")).code, "CLARIFY");
+  },
+);
+
+scenario("Hyderabad spelling and two-person portions reach an exact preview", async () => {
+  const a = await user({ city: "Hyderabad", diet: "nonveg", allergens: [], budget: 500 });
+  const original = await a.send("“Can I get chicken biryani for two people under ₹500?”");
+  assert.equal(original.choices?.items[0]?.totalPrice, 456);
+  const fix = await a.select("Chiken biriyani for two under ₹500");
+  assert.equal(fix.cart?.items[0]?.quantity, 2);
+  assert.equal((await a.send("review")).review?.cart.payable, 456);
+});
+
+scenario("opt-in recovery for missing biryani stays with chicken and preserves limits", async () => {
+  const a = await user({ city: "Delhi", diet: "nonveg", allergens: [], budget: 500 });
+  assert.equal((await a.send("chicken biryani for two under 500")).code, "NO_MATCH");
+  const options = (await a.send("Show alternatives")).choices!;
+  assert(
+    options.items.length &&
+      options.items.every((o) => /chicken/i.test(o.name) && o.quantity === 2 && o.totalPrice < 500),
+  );
+  assert.equal((await a.send("cart")).cart?.items.length, 0);
+});
+
+scenario("Whats this explains the cancelled order without repeating checkout", async () => {
+  const a = await user();
+  await a.select(spicy);
+  const review = (await a.send("review")).review!;
+  const placed = (await a.send(approve(review))).order!;
+  assert.equal((await a.send({ kind: "cancel", orderId: placed.orderId })).order?.status, "CANCELLED");
+  const detail = await a.send("Whats this");
+  assert.equal(detail.order?.status, "CANCELLED");
+  assert.match(detail.events.find((e) => e.type === "reply")!.text, /cancelled/i);
+  assert.equal(detail.cart?.items.length, 0);
+});

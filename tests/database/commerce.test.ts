@@ -507,3 +507,34 @@ scenario("a second approval remains owner-bound and revalidates the whole budget
   assert.equal((await user.get("/orders")).body.pagination.total, 0);
   assert.equal((await user.get("/cart")).body.data.items[0].quantity, 6);
 });
+
+scenario(
+  "a rejected preview saves spending constraints and revokes the old approval without writing a new one",
+  async ({ evaluate }) => {
+    for (const limits of [{ budget: 300 }, { priceBelow: 301 }, { maxPrice: 300 }]) {
+      const user = await evaluate({ ...profile, budget: 500 });
+      await user.add("D0001").expect(200);
+      const initial = await user.preview();
+      const old = await db.orderConfirmation.findUniqueOrThrow({
+        where: { digest: tokenDigest(initial.confirmationId) },
+      });
+      const count = () => db.orderConfirmation.count({ where: { userId: old.userId } });
+      const attempt = await user.post("/orders/preview", { constraints: limits }).expect(409);
+      assert.equal(attempt.body.error.code, "BUDGET_EXCEEDED");
+      const blocked = (await user.get("/cart")).body.data;
+      assert.equal(blocked.budget, 300);
+      assert.equal(blocked.payable, 343);
+      assert.equal(blocked.exceeded, 43);
+      assert.equal(blocked.cartVersion, initial.cartVersion + 1);
+      await user.post("/orders/preview").expect(409);
+      await user.place(initial.confirmationId).expect(409);
+      assert.equal(await count(), 1);
+      await user.post("/cart/replace", { dishId: "D0001", replacementDishId: "D0005" }).expect(200);
+      const next = await user.preview();
+      assert.equal(next.budget, 300);
+      assert.equal(next.payable, 286);
+      await user.place(next.confirmationId).expect(201);
+      assert.equal((await user.get("/cart")).body.data.budget, 500);
+    }
+  },
+);

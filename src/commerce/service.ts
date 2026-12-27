@@ -6,7 +6,7 @@ import type { PrismaClient, Prisma, UserProfile } from "../generated/prisma/clie
 import { HttpError } from "../http/middleware.js";
 import { changeCart, evaluateCart, readCart, saveCart, type Change } from "./cart.js";
 import { orderDetails, presentOrder, readOrders } from "./orders.js";
-import type { Constraints } from "./rules.js";
+import { tighten, type Constraints } from "./rules.js";
 
 type Tx = Prisma.TransactionClient;
 type Quote = Awaited<ReturnType<typeof changeCart>>;
@@ -84,14 +84,24 @@ export class CommerceService {
     return { confirmationId: raw, expiresAt, stage };
   }
 
-  preview(identity: Identity, constraints?: Constraints) {
-    return this.run(identity, async (tx, profile, changed) => {
-      const result = await changeCart(tx, profile, { kind: "preview", constraints }, this.clock());
-      if (result.summary.cartVersion !== result.cart.version) changed(result.summary.cartVersion);
-      const confirmation = await this.issue(tx, binding(profile, result), 1);
-      return { ...result.summary, ...confirmation,
-        requiresSecondConfirmation: needsSecondConfirmation(result.summary.payable) };
+  async preview(identity: Identity, limits?: Constraints) {
+    const outcome = await this.run(identity, async (tx, profile, changed) => {
+      const cart = await readCart(tx, profile.userId);
+      const result = await evaluateCart(tx, profile, cart, { kind: "preview", constraints: limits });
+      // Commit a tighter spending cap even when the existing items cannot be quoted.
+      // Return the business error across the transaction boundary. Unexpected failures still roll back.
+      const active = result.error ? tighten(cart.constraints, {
+        budget: limits?.budget, maxPrice: limits?.maxPrice, priceBelow: limits?.priceBelow,
+      }) : result.active;
+      const cartVersion = await saveCart(tx, cart, cart.items, active, this.clock());
+      if (cartVersion !== cart.version) changed(cartVersion);
+      if (result.error) return result.error;
+      const summary = { ...result.summary, cartVersion };
+      const confirmation = await this.issue(tx, binding(profile, { ...result, summary, cart }), 1);
+      return { ...summary, ...confirmation, requiresSecondConfirmation: needsSecondConfirmation(summary.payable) };
     });
+    if (outcome instanceof HttpError) throw outcome;
+    return outcome;
   }
 
   place(identity: Identity, confirmationId: string) {

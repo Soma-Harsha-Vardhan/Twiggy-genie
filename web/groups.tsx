@@ -1,3 +1,4 @@
+import { Split } from "./extras.js";
 import { useEffect, useRef, useState } from "react";
 import { api, type User } from "./api.js";
 import type { Group, Kitchens } from "../src/dining.js";
@@ -30,6 +31,7 @@ export function Groups({
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [readError, setReadError] = useState("");
   const [copied, setCopied] = useState(false);
   const seq = useRef(0);
   const reading = useRef(false);
@@ -38,6 +40,7 @@ export function Groups({
     const n = ++seq.current;
     const read = body.kind === "read";
     if (!read) {
+      setReadError("");
       setBusy(true);
       setError("");
     }
@@ -52,10 +55,17 @@ export function Groups({
         close();
         return;
       }
+      setReadError("");
+      setDish((old) => (next.eligible.includes(old) ? old : ""));
       setRoom(next);
       if (body.kind === "transfer") imported();
     } catch (e) {
-      if (n === seq.current) setError(e instanceof Error ? e.message : "Could not update room.");
+      if (n === seq.current) {
+        const message = e instanceof Error ? e.message : "Could not update room.";
+        if (read && /^Room closed|^Join the room first/.test(message)) close();
+        if (read) setReadError(message);
+        else setError(message);
+      }
     } finally {
       if (n === seq.current) setBusy(false);
     }
@@ -65,7 +75,7 @@ export function Groups({
     if (!code && last) void command({ kind: "read", code: last });
   }, []);
   useEffect(() => {
-    if (!room || room.status === "sent" || busy) return;
+    if (!room || busy || ["DELIVERED", "CANCELLED", "CHANGED"].includes(room.outcome)) return;
     const t = setInterval(() => {
       if (!document.hidden && !reading.current) {
         reading.current = true;
@@ -75,15 +85,17 @@ export function Groups({
       }
     }, 5000);
     return () => clearInterval(t);
-  }, [room?.code, room?.status, busy]);
+  }, [room?.code, room?.status, room?.outcome, busy]);
   const invite = location.origin + "/#join=" + room?.code;
   const close = () => {
+    setBusy(false);
     setRoom(undefined);
     sessionStorage.removeItem(stored);
     setCode("");
     setError("");
     setDish("");
     setQuantity(1);
+    setReadError("");
     setCopied(false);
     seq.current++;
   };
@@ -94,12 +106,12 @@ export function Groups({
         Order <i>together</i>
       </h1>
       <p>
-        Everyone chooses one dish and a quantity. Every pick must fit the whole group’s dietary restrictions. Only
-        the host reviews and confirms checkout.
+        Everyone chooses one dish and a quantity. Every pick must fit the whole group’s dietary restrictions.
+        Only the host reviews and confirms checkout.
       </p>
-      {error && (
+      {(error || readError) && (
         <div role="alert">
-          {error} <button onClick={close}>Back to groups</button>
+          {readError || error} {room && <button onClick={close}>Back to groups</button>}
         </div>
       )}
       <fieldset disabled={busy}>
@@ -154,7 +166,8 @@ export function Groups({
                   />
                 </label>
                 <p>
-                  Share only with your group. Nicknames, dish choices and the group budget are visible to members.
+                  Share only with your group. Nicknames, dish choices and the group budget are visible to
+                  members.
                 </p>
                 <button className="primary" disabled={!alias.trim() || !code.trim()}>
                   Join group →
@@ -171,7 +184,13 @@ export function Groups({
                 <b>{room.restaurant}</b>
               </div>
               {room.status === "sent" ? (
-                <p>Moved to the host’s cart for review. This does not confirm an order.</p>
+                <p role="status" className="group-outcome">
+                  {room.outcome === "REVIEW"
+                    ? "In the host’s cart · Waiting for checkout. No order placed yet."
+                    : room.outcome === "CHANGED"
+                      ? "The host changed the shared cart. Tracking stopped for this selection."
+                      : "Group order · " + room.outcome.replaceAll("_", " ")}
+                </p>
               ) : (
                 <>
                   <div className="row wrap">
@@ -209,22 +228,35 @@ export function Groups({
                   </span>
                 </div>
               ))}
+              {room.total > room.limit && (
+                <p role="alert">Over budget by ₹{room.total - room.limit}. Reduce or remove a pick.</p>
+              )}
               <strong>
                 ₹{room.total} of ₹{room.limit}
               </strong>
             </div>
+            {room.total > 0 && <Split total={room.total} people={room.members.length} group/>}
             {room.status === "open" && (
               <div className="sheet">
+                <small>
+                  Only dishes that fit everyone’s dietary preferences are shown. Budget changes sync within five
+                  seconds.
+                </small>
+                {!venue?.dishes.some((d) => room.eligible.includes(d.id)) && (
+                  <p>No compatible dishes. Check everyone’s city and preferences.</p>
+                )}
                 <h2>Your pick</h2>
                 <label>
                   Dish
                   <select aria-label="Dish" value={dish} onChange={(e) => setDish(e.target.value)}>
                     <option value="">Choose a dish</option>
-                    {venue?.dishes.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name} · ₹{d.price} · {d.id} · {d.allergens.join(", ") || "No listed allergens"}
-                      </option>
-                    ))}
+                    {venue?.dishes
+                      .filter((d) => room.eligible.includes(d.id))
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} · ₹{d.price} · {d.id} · {d.allergens.join(", ") || "No listed allergens"}
+                        </option>
+                      ))}
                   </select>
                 </label>
                 <label>
@@ -246,7 +278,7 @@ export function Groups({
                   </button>
                   <button
                     className="primary"
-                    disabled={!dish}
+                    disabled={!dish || !room.eligible.includes(dish)}
                     onClick={() => command({ kind: "pick", dishId: dish, quantity, code: room.code })}
                   >
                     Save my pick
@@ -257,7 +289,7 @@ export function Groups({
                     {full && <p>Finish or clear your existing cart first.</p>}
                     <button
                       className="primary"
-                      disabled={full || room.members.some((m) => !m.item)}
+                      disabled={full || room.total > room.limit || room.members.some((m) => !m.item)}
                       onClick={() => command({ kind: "transfer", code: room.code, version: room.version })}
                     >
                       Move ₹{room.total} to my cart →

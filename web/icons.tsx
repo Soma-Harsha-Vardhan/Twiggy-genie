@@ -4,6 +4,7 @@ const icons = {
   Groups: "M2 20v-2q0-5 7-5t7 5v2M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M16 4q5 3 0 6m2 4q4 1 4 6",
   Orders: "M5 3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2-3 2ZM9 9h6m-6 4h4",
   Evals: "M3 3v18h18M8 16v-4m5 4V5m5 11V9",
+  "AI Safety Lab": "M12 2l8 3v6q0 7-8 11-8-4-8-11V5ZM8 11l3 3 5-5",
   Lab: "M9 2h6m-5 0v8l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V2M8 14h8",
   Clock: "M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",
   Shield: "M12 2l8 3v6q0 7-8 11-8-4-8-11V5ZM8 11l3 3 5-5",
@@ -28,5 +29,5 @@ export function Icon({ name }: { name: keyof typeof icons }) {
     </svg>
   );
 }
-export const pages = ["Genie", "Browse", "Groups", "Orders", "Evals"] as const;
+export const pages = ["Genie", "Browse", "Groups", "Orders", "AI Safety Lab", "Evals"] as const;
 export type Page = (typeof pages)[number];

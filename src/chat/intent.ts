@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { foodSpelling } from "./questions.js";
 import { normalize } from "./normalize.js";
 import { planSchema, type Plan } from "./plan.js";
 
@@ -10,7 +11,7 @@ export const proposal = z.strictObject({
   heat: z.enum(["default", "mild", "spicy"]),
 });
 
-const food = new Set(("dosa mysore masala idli sambar rice lemon fried paneer biryani dum " +
+const food = new Set(("dosa mysore masala idli sambar rice lemon fried paneer chicken biryani dum " +
   "pav bhaji vada medu chaat curry tikka salad noodles hakka chilli manchurian upma " +
   "roll kathi chole bhature khichdi dal roti naan paratha rajma samosa kulfi jamun gulab").split(" "));
 const language = new Set(("i am an craving really would love like want need feel in the mood for some something " +
@@ -30,14 +31,16 @@ type Search = Extract<Plan, { kind: "search" }>;
 // Reconstruct from a closed vocabulary. Never forward the original message, profile or history.
 export function minimize(raw: string, local: Plan, followUp: boolean, preferAI = false): Task | undefined {
   if (local.kind !== "search" || local.filters.restaurantName || raw.length > 240) return;
-  const text = normalize(raw).replace(/\b(dosa|idli|biryani|samosa)s\b/g, "$1");
+  const text = foodSpelling(normalize(raw)).replace(/\b(dosa|idli|biryani|samosa)s\b/g, "$1");
   if (/[^a-z0-9₹ ,.-]|\d{5}|\b(cancel|approve|confirm|checkout|address|allerg\w*|not|never|mat|nahi|yes|or)\b/.test(text)) return;
   const f = local.filters;
   const combined = [f.priceBelow ?? f.maxPrice, f.maxEtaMinutes, f.minSpiceLevel ?? f.maxSpiceLevel,
     f.excludeAllergens?.length, f.diet, f.quantity > 1 || undefined].filter(Boolean).length >= 3;
   if (!preferAI && !combined && !complexity.test(text)) return;
   // Known restrictions have already been parsed by the deterministic planner.
-  const words = text.replace(/\b(?:no|without|avoid|bina) (?:peanuts?|tree nuts?|gluten|dairy|soy|eggs?|shellfish|moongfali)(?: ke)?\b/g, " ")
+  const words = text
+    .replace(/\bfor (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)(?: (?:people|persons|guests|diners))?\b/g, " ")
+    .replace(/\b(?:no|without|avoid|bina) (?:peanuts?|tree nuts?|gluten|dairy|soy|eggs?|shellfish|moongfali)(?: ke)?\b/g, " ")
     .replace(/\b(veg|vegetarian|jain|nonveg|eggetarian|under|below|within|up to|less than|at most|minutes?|mins?|rupees|se kam|ke andar|tak|in|one|two|three|four|five|hundred|thirty|do|ek|teen|sau)\b/g, " ")
     .replace(/[₹,\d-]/g, " ").trim().split(/\s+/);
   if (words.length > 32 || words.some(word => !language.has(word) && !food.has(word))) return;

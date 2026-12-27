@@ -1,3 +1,4 @@
+import { compare, describe } from "./questions.js";
 import { Rejection } from "./client.js";
 import { randomUUID } from "node:crypto";
 import { tighten } from "../commerce/rules.js";
@@ -18,6 +19,7 @@ export class Conversation {
   question: { change: Edit; version: number } | undefined;
   choosingMenu = false;
   requestedQuantity: number | undefined;
+  focus: Choice | undefined;
   lastOrder: string | undefined;
 
   async turn(input: Action, call: Call, emit: Emit, planned?: Plan) {
@@ -72,6 +74,8 @@ export class Conversation {
     const intent = input.kind === "message" ? planned ?? plan(input.text) : input;
     const alternative = this.alternative;
     this.alternative = undefined;
+    const focused = this.focus;
+    this.focus = undefined;
     const discover = async (filters: Filters, previous?: List) => {
       this.list = undefined;
       this.list = await recommendations(filters, this.profile, call, event => {
@@ -79,7 +83,9 @@ export class Conversation {
           if (event.decision) this.decision = { receipt: event.decision, filters };
           const { dishName, cuisine, restaurantName, ...rest } = filters;
           if (event.code === "NO_MATCH" && (dishName || cuisine || restaurantName)) {
-            this.alternative = { ...rest, page: 1 };
+            const related = event.reason==="DISH" && dishName?.includes("chicken biryani") && this.profile.diet==="nonveg";
+            this.alternative = { ...rest, ...(related?{dishName:"chicken"}:{}), page: 1 };
+            if(related) return emit({...event,alternatives:true,text:"I couldn’t find chicken biryani here. Would you like other chicken dishes for the same number of portions and the same limits?"});
             return emit({ ...event, alternatives: true });
           }
         }
@@ -87,16 +93,96 @@ export class Conversation {
       }, previous);
     };
     switch (intent.kind) {
+      case "insight": {
+        this.decision = context;
+        this.alternative = alternative;
+        this.focus = focused;
+        if (intent.topic === "budget") {
+          const c = await cart();
+          return reply(
+            "Your cart is ₹" +
+              c.payable +
+              " against a ₹" +
+              c.budget +
+              " limit. " +
+              (c.exceeded ? "You’re ₹" + c.exceeded + " over budget." : "You have ₹" + c.remaining + " left."),
+            "EXPLAINED",
+          );
+        }
+        const options = this.list?.items ?? [];
+        if (intent.topic === "compare")
+          return reply(
+            options.length > 1
+              ? compare(options)
+              : "I need two or more options to compare. Try a cuisine or a dish first.",
+            "EXPLAINED",
+          );
+        const item = intent.index ? options[intent.index - 1] : (focused ?? options[0]);
+        if (item)
+          return reply(
+            (!intent.index && !focused && options.length > 1 ? "My first suggestion is " : "") + describe(item),
+            "EXPLAINED",
+          );
+        if (intent.index)
+          return reply(
+            "That number isn’t on the current page. Try a number from the latest results.",
+            "CLARIFY",
+          );
+        const current = await cart();
+        if (current.items.length)
+          return reply(
+            "Your cart contains " +
+              current.items.map((d) => d.quantity + " × " + d.name).join(", ") +
+              " for ₹" +
+              current.payable +
+              ". Ask me about a dish by name for its menu details.",
+            "EXPLAINED",
+          );
+        if (this.lastOrder) {
+          const last = await call("track_order", { orderId: this.lastOrder });
+          emit({ type: "order", order: last });
+          return reply(
+            "The order from " +
+              last.restaurant.name +
+              " is " +
+              last.status.toLowerCase().replaceAll("_", " ") +
+              ". It contained " +
+              last.items.map((d) => d.quantity + " × " + d.name).join(", ") +
+              " for ₹" +
+              last.payable +
+              ".",
+            "EXPLAINED",
+          );
+        }
+        return reply(
+          "Do you mean a dish, your cart or an order? Tell me the dish name or ask for ‘spicy food under ₹300’.",
+          "CLARIFY",
+        );
+      }
       case "why": {
         if (!context) return ask("Search first so I can explain the result.");
         this.decision = context;
         const { counts } = context.receipt;
         const pick = this.list?.items[0];
         const ranking = { fastestDelivery: "delivery time", lowestPrice: "price", highestRating: "rating" };
-        return reply(counts.time + " of " + counts.city + " city dishes met every filter. " +
-          (pick ? "I ranked by " + ranking[this.list!.filters.sortBy ?? "fastestDelivery"] +
-            ". " + pick.name + " costs ₹" + pick.totalPrice + " and takes about " + pick.etaMinutes + " minutes." :
-            "See the decision receipt for where the options ran out."), "EXPLAINED");
+        return reply(
+          counts.time +
+            " of " +
+            counts.city +
+            " city dishes met every filter. " +
+            (pick
+              ? "I ranked by " +
+                ranking[this.list!.filters.sortBy ?? "fastestDelivery"] +
+                ". " +
+                pick.name +
+                " costs ₹" +
+                pick.totalPrice +
+                " and takes about " +
+                pick.etaMinutes +
+                " minutes."
+              : "See the decision receipt for where the options ran out."),
+          "EXPLAINED",
+        );
       }
       case "adjust":
       case "whatIf": {
@@ -106,8 +192,10 @@ export class Conversation {
         const { receipt, filters } = context;
         const option = intent.kind === "adjust" ? receipt.tradeoffs[intent.index] : undefined;
         if (intent.kind === "adjust" && !option) return ask("Which search should I change?");
-        const extra = option?.extraRupees ?? (intent.kind === "whatIf" && intent.field === "money" ? intent.amount : 0);
-        const later = option?.extraMinutes ?? (intent.kind === "whatIf" && intent.field === "time" ? intent.amount : 0);
+        const extra =
+          option?.extraRupees ?? (intent.kind === "whatIf" && intent.field === "money" ? intent.amount : 0);
+        const later =
+          option?.extraMinutes ?? (intent.kind === "whatIf" && intent.field === "time" ? intent.amount : 0);
         if ((extra && !receipt.canRaise) || (later && receipt.minutes === undefined)) {
           this.decision = context;
           return reply(extra ? "Your profile budget is already the limit." : "This search has no time limit.");
@@ -124,32 +212,63 @@ export class Conversation {
         this.list = undefined;
         const { savings, ...current } = await call("view_cart", { suggestSavings: true });
         emit({ type: "cart", cart: current });
-        if (!savings) return reply(!current.items.length ? "Add an item first." :
-          !current.safety.allowed ? current.safety.message ?? "Check your cart first." :
-          "No cheaper matching listings with the same spice and dietary labels would keep your delivery on time.");
+        if (!savings)
+          return reply(
+            !current.items.length
+              ? "Add an item first."
+              : !current.safety.allowed
+                ? (current.safety.message ?? "Check your cart first.")
+                : "No cheaper matching listings with the same spice and dietary labels would keep your delivery on time.",
+          );
         const { key, ...details } = savings;
         const revision = randomUUID();
         this.offer = { revision, key };
-        return emit({ type: "reply", code: "SAVINGS", text: "You could save ₹" + (savings.before - savings.after) +
-          " at " + current.restaurant!.name + ". Your cart is unchanged.",
-          offer: { ...details, revision, version: current.cartVersion } });
+        return emit({
+          type: "reply",
+          code: "SAVINGS",
+          text:
+            "You could save ₹" +
+            (savings.before - savings.after) +
+            " at " +
+            current.restaurant!.name +
+            ". Your cart is unchanged.",
+          offer: { ...details, revision, version: current.cartVersion },
+        });
       }
       case "applySavings": {
-        if (!offer || offer.revision !== intent.revision) return reply("Check for fresh savings first.", "CART_CHANGED");
-        const updated = await call("add_to_cart", { operation: "applySavings", savingsKey: offer.key, proposedAdd: offer.proposedAdd });
+        if (!offer || offer.revision !== intent.revision)
+          return reply("Check for fresh savings first.", "CART_CHANGED");
+        const updated = await call("add_to_cart", {
+          operation: "applySavings",
+          savingsKey: offer.key,
+          proposedAdd: offer.proposedAdd,
+        });
         emit({ type: "cart", cart: updated });
-        return reply("Savings applied. Total ₹" + updated.payable + ". Review your updated cart before checkout.", "UPDATED");
+        return reply(
+          "Savings applied. Total ₹" + updated.payable + ". Review your updated cart before checkout.",
+          "UPDATED",
+        );
       }
-      case "decline": this.list = undefined; return reply("Theek hai. Nothing placed. Your cart is unchanged.", "DECLINED");
-      case "ask": this.list = undefined; return ask(intent.question);
-      case "review": return this.checkout.preview(call, emit);
-      case "view": await cart(); return reply("Your cart is up to date.");
-      case "clear": return mutate({ operation: "clear" });
+      case "decline":
+        this.list = undefined;
+        return reply("Theek hai. Nothing placed. Your cart is unchanged.", "DECLINED");
+      case "ask":
+        this.list = undefined;
+        return ask(intent.question);
+      case "review":
+        return this.checkout.preview(call, emit);
+      case "view":
+        await cart();
+        return reply("Your cart is up to date.");
+      case "clear":
+        return mutate({ operation: "clear" });
       case "track":
       case "cancel": {
         const orderId = "orderId" in intent ? intent.orderId : this.lastOrder;
         if (!orderId) return ask("Which order would you like to check?");
         const order = await call(intent.kind === "track" ? "track_order" : "cancel_order", { orderId });
+        this.lastOrder = orderId;
+        this.list = undefined;
         emit({ type: "order", order });
         return;
       }
@@ -158,14 +277,19 @@ export class Conversation {
         return discover(alternative);
       case "search": {
         const filters = refine(this.list, intent.filters, input.kind === "message" ? input.text : "");
-        if ((filters.minSpiceLevel ?? 0) > (filters.maxSpiceLevel ?? 5)) return ask("Should I search for mild or spicy options?");
+        if ((filters.minSpiceLevel ?? 0) > (filters.maxSpiceLevel ?? 5))
+          return ask("Should I search for mild or spicy options?");
         if (requested && filters.quantity === 1) filters.quantity = requested;
         return discover(filters);
       }
       case "more": {
         const list = this.list;
-        if (!list?.next || ("revision" in intent && list.revision !== intent.revision) ||
-          (!list.next.remaining.length && list.filters.page >= list.next.pages)) return ask("Which new dish should I find?");
+        if (
+          !list?.next ||
+          ("revision" in intent && list.revision !== intent.revision) ||
+          (!list.next.remaining.length && list.filters.page >= list.next.pages)
+        )
+          return ask("Which new dish should I find?");
         return discover(list.filters, list);
       }
       case "menu":
@@ -173,7 +297,8 @@ export class Conversation {
         const index = "index" in intent ? intent.index : undefined;
         if (question && input.kind === "message" && index) {
           const current = await cart();
-          if (question.version !== current.cartVersion) return ask("Your cart changed. Which item should I edit now?");
+          if (question.version !== current.cartVersion)
+            return ask("Your cart changed. Which item should I edit now?");
           return edit({ ...question.change, index }, current);
         }
         const list = this.list;
@@ -200,22 +325,38 @@ export class Conversation {
         }
         const proposedAdd = { dishId: item.id, quantity: item.quantity, constraints: limits(list.filters) };
         try {
-          return await mutate(proposedAdd);
+          await mutate(proposedAdd);
+          this.focus = item;
+          return;
         } catch (error) {
-          if (!(error instanceof Rejection && error.code === "BUDGET_EXCEEDED" && error.suggestion)) throw error;
+          if (!(error instanceof Rejection && error.code === "BUDGET_EXCEEDED" && error.suggestion))
+            throw error;
           this.list = undefined;
-          const { savings: { key, ...details }, version } = error.suggestion;
+          const {
+            savings: { key, ...details },
+            version,
+          } = error.suggestion;
           const revision = randomUUID();
           this.offer = { revision, key, proposedAdd };
-          return emit({ type: "reply", code: error.code,
-            text: "Adding " + item.quantity + " × " + item.name + " at " + item.restaurant +
+          return emit({
+            type: "reply",
+            code: error.code,
+            text:
+              "Adding " +
+              item.quantity +
+              " × " +
+              item.name +
+              " at " +
+              item.restaurant +
               " would exceed your limit. Your cart is unchanged. Add it with these savings instead?",
-            offer: { ...details, revision, version, includesAddition: true } });
+            offer: { ...details, revision, version, includesAddition: true },
+          });
         }
       }
       case "remove":
       case "set":
-      case "swap": return edit(intent, await cart());
+      case "swap":
+        return edit(intent, await cart());
     }
 
     async function edit(change: Edit | Extract<Action, { kind: "set" | "remove" | "swap" }>, current: Cart) {
