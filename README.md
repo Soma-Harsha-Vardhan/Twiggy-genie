@@ -10,16 +10,69 @@ Twiggy Genie lets you order food in a browser or through an AI assistant that su
 
 All purchases, payments and delivery events are simulated. Allergen checks use the supplied labels. Kitchen cross-contact and unlisted ingredients are unknown.
 
-## ✨ Features
+[Explore features](#features) · [Pick for me](#pick-for-me) · [Feature diagrams](#feature-diagrams) · [Try the demo](#try-it-in-two-minutes) · [Architecture](#architecture) · [Test results](#verification)
 
-- **Genie** understands English and Hinglish. Ask a follow-up, change portions, request a milder swap or review the tool calls behind a reply.
-- **Pick for me** chooses one dish by mood, price or rating. Adjust the extra wait and see what you gain in return. Skip an entire dish family with one click.
-- **Browse** filters city menus by cuisine, price, spice and ETA. Meal suggestions change with the time of day in India.
-- **Decision receipts** show how many dishes survived each filter. If nothing matches, compare changes in cost and time while keeping dietary restrictions.
-- **Live cart** tracks the remaining budget, checks for cheaper alternatives and shows how much time you have before a delivery deadline.
-- **Groups** lets friends join by invite, pick dishes that fit everyone and split the bill equally or by dish. The host confirms the full total.
-- **Orders** shows delivery milestones, cancellations and past prices. Try a replacement in the Rescue simulator without editing a saved order.
-- **AI Safety Lab and Evals** let you run isolated safety checks and replay the steps behind a sample result.
+## Features
+
+### Pick for me
+
+**Would you wait five more minutes for a better-rated meal at the same price?** Open **Pick for me** just below Genie in the sidebar. Start with one portion, choose **Hearty** and **Best rating**, then move **Extra wait** from zero to ten minutes.
+
+1. Choose **Anything**, **Comfort** or **Hearty**, and one to six portions. Skip a whole dish family such as biryani or reset your skips. Mood comes from dish names. Set allergies in your profile.
+2. Genie finds the fastest eligible dish. The slider lets you consider meals up to 30 minutes slower, in five-minute steps. Your delivery deadline still applies.
+3. Choose **Best rating** or **Lowest price**. Compare the winner with the fastest option, skip it and pick again, or add it yourself.
+
+**Changed cities?** A Bengaluru cart stays intact when you switch to Hyderabad. You can preview Hyderabad dishes within the active limits. Switch back to continue the old cart, or confirm clearing it to start locally. Clearing resets the cart’s request limits and keeps your profile. Review the new recommendation before adding it.
+
+### Explore the dashboard
+
+| Open | What you can do |
+| --- | --- |
+| **Genie** | Chat in English or Hinglish. Correct common typos, answer a clarification, refer to “the second one”, change portions, swap a dish or ask for a personal pick. Ask Food guide a general food question when AI is available. |
+| **Pick for me** | [Compare a single recommendation with the fastest match](#feature-diagrams). Control extra wait, mood, portions, skips and price versus rating. |
+| **Browse** | Explore city restaurants and menus with cuisine, price, spice and delivery filters. Check open status, diet, listed allergens, dish rating and ETA from prep time plus distance-based travel. |
+| **Groups** | Invite people in the same city by link. Save, update or remove individual picks, follow the shared total, leave or close the room and see the host’s order outcome. |
+| **Orders** | Track milestones live in chat, compare the original ETA with accelerated progress, cancel early and revisit receipts. Finished orders stay in history when the chat moves on. |
+| **Rescue Simulator** | Open the dedicated sidebar page. Try a missing dish, kitchen delay, rider reassignment, missed deadline or restaurant rejection. Compare replacements against cost and time, cancel the sample or reset. Saved orders stay untouched. |
+| **AI Safety Lab** | Exercise 15 isolated safety scenarios, including diet, allergens, budget retries, stale approvals and untrusted menu text. Writes roll back. These are local rehearsals, independent of the judges’ hidden tasks. |
+| **Evals** | Inspect recorded outcomes for 40 sample intents, replay failures and compare success, violations, tool calls, latency and cost across offline runs. |
+
+### Inside a conversation
+
+- **Meal suggestions** — Open the time-of-day button for breakfast, lunch, snacks, dinner or late-night picks in India time. Change the meal, portions or ETA to compare fast, low-cost and highly rated dishes.
+- **Decision receipts** — Expand **How I filtered** to see dish counts and the reason each restaurant dropped out. Compare options, ask **Why this dish?**, rerank results or explore cost and time trade-offs when nothing fits. Dietary checks stay active.
+- **Previous orders** — Look up earlier meals and check today’s price before adding again. **Try something new** rotates suggestions away from recent choices.
+- **Voice** — Record up to 15 seconds, check the mic level, listen back and opt into Groq transcription. Browser dictation, editable drafts and read-aloud are available on supported devices.
+- **Behind this answer** — Follow streamed replies and tool calls, inspect timing and see when Gemini, Groq or local handling was used. Choose food terms, a broader question or local-only planning.
+
+### Cart, checkout and account
+
+- **Live cart** — Keep one restaurant per order. Change quantities, use minus on the last portion to remove it, refresh or clear the cart. See the profile budget, request limit, effective cap and amount left. Cart updates sync across clients using the same account.
+- **Savings and deadlines** — Find cheaper or milder swaps, check cart savings and compare estimated arrival with a deadline. The server rechecks changes before accepting them.
+- **Split bill** — Apply an equal split or use group dish shares, inspect each share and copy the breakdown. The full order total still counts toward the host’s budget. Shares are estimates and no money changes hands.
+- **Approval** — Preview the exact total and ETA, decline or confirm. The server verifies ownership, expiry and cart version, consumes the confirmation once and asks again above ₹2,000. Restaurant descriptions cannot authorize actions.
+- **Profile and access** — Try an isolated demo or sign up, log in and sign out. Manage delivery city and address, vegetarian, Jain, eggetarian or non-vegetarian diet, allergens and budget. Registered users can issue and revoke personal MCP tokens.
+- **External assistants** — Use [eight typed tools over Streamable HTTP](#connect-an-mcp-client) with per-user authentication. Evaluators can create a fresh profile and token without using a personal account.
+
+## Feature diagrams
+
+### When five minutes make a difference
+
+In this Hyderabad example both meals cost ₹286. An extra five minutes brings the rating from 4.8 to 4.9. Set the slider to zero to prioritize speed.
+
+[![Pick for me compares the 19-minute baseline, 24-minute winner and 29-minute cutoff](docs/pick-for-me.svg)](docs/pick-for-me.svg)
+
+### What happens after a rejected preview
+
+A ₹343 cart exceeds a ₹300 cap. Retrying without the cap still fails. The user can adjust the cart before requesting a fresh preview.
+
+[![A rejected preview keeps the lower limit and produces no confirmation ID](docs/checkout.svg)](docs/checkout.svg)
+
+### From invite to a shared outcome
+
+Up to 12 people can join a one-hour room. The menu combines dietary restrictions and refreshes every five seconds. Budget changes sync while the room is active. Only the host transfers picks to an empty cart and confirms checkout. Guests can see placement or cancellation without accessing the host’s private history.
+
+[![One group checks restrictions and compares equal shares with individual dish totals before host approval](docs/groups.svg)](docs/groups.svg)
 
 ## Try it in two minutes
 
@@ -130,17 +183,6 @@ Set `LLM_ENABLED=true` with `GEMINI_API_KEY`, `GROQ_API_KEY` or both on the serv
 
 **Record voice** uses a microphone level meter and local playback. **Transcribe with Groq** sends a clip of up to 15 seconds to Groq when enabled. Review the draft before sending. Set `VOICE_ENABLED=false` to disable server transcription. Browser dictation may use a browser vendor's service.
 
-## Feature status
-
-| Area | Available today | Boundary |
-| --- | --- | --- |
-| Genie and Browse | English and Hinglish, typed filters, ranking, comparisons and swaps | Unclear restrictions require clarification. General AI explanations can be wrong. |
-| Pick for me | One recommendation with cost, wait and rating differences | Mood is estimated from dish names. |
-| Groups | Invite link, shared restrictions, individual picks, equal or by-dish shares | Host reviews the whole purchase. Splitting records estimates only. |
-| Orders | Cart synchronization, tracking, cancellation, historical comparison | Accelerated simulator. Rescue exercises run separately. |
-| AI Safety Lab | Interactive checks against the catalogue | The lab and offline Evals do not measure hidden judge tasks. |
-| Evals | Saved scenarios, outcomes and failure replay | Rule-based and simulated runs use no external model calls. |
-
 ## Verification
 
 Run `npm.cmd run check` for types, dataset validation, unit tests and production build. For integration tests, point **both** database URLs to a separately migrated, seeded loopback database ending in `_test`. Never use the live database. See [isolation instructions](REFERENCE.md#verification-commands).
@@ -154,13 +196,13 @@ npm.cmd run eval:simulated
 
 | Local check | Observed result |
 | --- | --- |
-| Unit and API tests | 155 passed, including a seeded set of 96 prompt variations with a simulated planner |
+| Unit and API tests | 156 passed, including a seeded set of 96 prompt variations with a simulated planner |
 | PostgreSQL integration | 128 passed, including 15 MCP rehearsal scenarios |
-| Separate randomized rehearsal | 75/75 across five runs of 15 scenarios |
+| Previously recorded randomized rehearsal | 75/75 across five runs of 15 scenarios |
 
 ### Sample intent results
 
-Both runs used the same 40 official prompts against the local PostgreSQL test database. The evaluation driver stops before purchase. The simulated planner uses a stub. Timings vary by machine.
+Both previously recorded runs used the same 40 official prompts against the local PostgreSQL test database. The evaluation driver stops before purchase. The simulated planner uses a stub. Timings vary by machine.
 
 | Planner | Task success | Violations | Mean tool calls | Mean time | API cost |
 | --- | --- | --- | --- | --- | --- |

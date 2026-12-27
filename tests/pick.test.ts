@@ -29,3 +29,65 @@ test("food vetoes and allergen requests stay separate", () => {
   assert.deepEqual(preference("no dairy and rice").skip, []);
   assert.equal(preference("Pick for me").personal, true);
 });
+
+import { pickerOptions } from "../web/daypart.js";
+import type { Cart } from "../src/chat/contracts.js";
+import type { Kitchens } from "../src/dining.js";
+
+test("preview a new city without spending the prior cart, relaxing limits or mixing venues", () => {
+  const old: Cart = {
+    cartVersion: 2,
+    restaurant: { id: "R109", name: "Urban Junction 109", city: "Bengaluru" },
+    items: [{ dishId: "D2712", name: "Vada Pav (Large)", quantity: 1, lineTotal: 92, unitPrice: 92 }],
+    delivery: { city: "Hyderabad", locationSource: "city", etaMinutes: 1505 },
+    subtotal: 92,
+    payable: 92,
+    budget: 299,
+    remaining: 207,
+    exceeded: 0,
+    constraints: { priceBelow: 300, allergens: ["peanut"], maxEtaMinutes: 30 },
+    safety: { allowed: false, code: "CITY_MISMATCH" },
+  };
+  const original = structuredClone(old);
+  const base = {
+    id: "D0001",
+    name: "Dosa",
+    diet: "veg" as const,
+    price: 230,
+    eta: 24,
+    spice: 2,
+    jain: false,
+    rating: 4,
+    allergens: [],
+  };
+  const menu: Kitchens = [
+    {
+      id: "R001",
+      name: "Local",
+      rating: 4,
+      cuisine: "South Indian",
+      open: true,
+      dishes: [
+        base,
+        { ...base, id: "D0002", price: 300 },
+        { ...base, id: "D0003", eta: 31 },
+        { ...base, id: "D0004", allergens: ["peanut"] },
+      ],
+    },
+  ];
+  const preview = pickerOptions(menu, old, 1);
+  assert.equal(preview.preview, true);
+  assert.deepEqual(
+    preview.dishes.map((d) => [d.id, d.eta]),
+    [["D0001", 24]],
+  );
+  assert.equal(pickerOptions(menu, old, 2).dishes.length, 0);
+  assert.deepEqual(old, original);
+  const local = pickerOptions(
+    menu,
+    { ...old, delivery: { ...old.delivery, city: "Bengaluru", etaMinutes: 20 }, safety: { allowed: true } },
+    1,
+  );
+  assert.equal(local.preview, false);
+  assert.equal(local.dishes.length, 0);
+});

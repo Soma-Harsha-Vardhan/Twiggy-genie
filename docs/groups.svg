@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="650" viewBox="0 0 1680 650" role="img" aria-labelledby="ti sub">
+<title id="ti">One group, one shared order</title>
+<desc id="sub">Everyone chooses a dish. Only the host can move the group order to checkout.</desc>
+<defs>
+<linearGradient id="navy">
+<stop stop-color="#1c202d"/>
+<stop offset="1" stop-color="#193d38"/>
+</linearGradient>
+</defs>
+<rect x="0" y="0" width="1680" height="650" fill="#faf8f3" stroke="none" rx="0" stroke-width="2"/>
+<rect x="0" y="0" width="1680" height="148" fill="url(#navy)" stroke="none" rx="0" stroke-width="2"/>
+<rect x="44" y="45" width="55" height="55" fill="#ffbf80" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(51.5 52.5)">
+<path d="M16 5Q17 18 31 21Q18 22 16 37Q14 23 1 21Q14 18 16 5Z M32 3v11 M26 8h12 M32 30v7 M28 34h8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="123" y="66" fill="#fff" font-family="Georgia, Liberation Serif, serif" font-size="43" font-weight="700" text-anchor="start">One group, one shared order</text>
+<text x="123" y="109" fill="#e0e5ed" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">Everyone chooses a dish. Only the host can move the group order to checkout.</text>
+<text x="1636" y="60" fill="#ffca91" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="700" text-anchor="end">TWIGGY   /   GENIE</text>
+<text x="1636" y="102" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="600" text-anchor="end">03    GROUP ORDERING</text>
+<rect x="40" y="193" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="62" y="214" width="55" height="55" fill="#a2cefc" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(69.5 221.5)">
+<path d="M15 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0M10 36v-6q10-13 21 0v6z M4 14a4 4 0 0 0 8 0a4 4 0 0 0-8 0M2 29q1-7 9-6 M30 13a4 4 0 0 0 8 0a4 4 0 0 0-8 0M30 23q7 0 8 6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="135" y="232" fill="#235d83" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">01   /   INVITE</text>
+<text x="135" y="267" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Join a room</text>
+<text x="63" y="310" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Same-city members join by link.</text>
+<text x="63" y="341" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">The host selects one restaurant.</text>
+<rect x="601" y="193" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="623" y="214" width="55" height="55" fill="#8dddb4" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(630.5 221.5)">
+<path d="M20 2L4 8v9q0 14 16 21q16-7 16-21V8z M12 19l6 6 11-12" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="696" y="232" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">02   /   FILTER</text>
+<text x="696" y="267" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Combine restrictions</text>
+<text x="624" y="310" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Apply the strictest diet, all exclusions</text>
+<text x="624" y="341" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">and both personal and host budgets.</text>
+<rect x="1162" y="193" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="1184" y="214" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(1191.5 221.5)">
+<path d="M6 13h28l3 24H3z M12 18V9a8 8 0 0 1 16 0v9 M14 25q6 8 12 0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="1257" y="232" fill="#963d16" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">03   /   TRANSFER</text>
+<text x="1257" y="267" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Review every pick</text>
+<text x="1185" y="310" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Recheck the room and menu prices.</text>
+<text x="1185" y="341" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Transfer to the host’s empty cart.</text>
+<path d="M520 278L598 278" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(598 278) rotate(0)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<path d="M1081 278L1159 278" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(1159 278) rotate(0)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<path d="M1400 369L1400 415" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(1400 415) rotate(90)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<rect x="40" y="418" width="1041" height="183" fill="#fff" stroke="#d0ded8" rx="22" stroke-width="2"/>
+<text x="70" y="464" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="28" font-weight="700" text-anchor="start">Example split   /   ₹500 total</text>
+<text x="70" y="516" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="600" text-anchor="start">By dish</text>
+<rect x="200" y="487" width="495" height="39" fill="#114f44" stroke="none" rx="8" stroke-width="2"/>
+<rect x="700" y="487" width="330" height="39" fill="#ffca91" stroke="none" rx="8" stroke-width="2"/>
+<text x="221" y="514" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="700" text-anchor="start">Host  ₹300</text>
+<text x="1006" y="514" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="700" text-anchor="end">Guest  ₹200</text>
+<text x="70" y="568" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="600" text-anchor="start">Equally</text>
+<rect x="200" y="539" width="412.5" height="39" fill="#114f44" stroke="none" rx="8" stroke-width="2"/>
+<rect x="617.5" y="539" width="412.5" height="39" fill="#ffca91" stroke="none" rx="8" stroke-width="2"/>
+<text x="221" y="566" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="700" text-anchor="start">Host  ₹250</text>
+<text x="1006" y="566" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="700" text-anchor="end">Guest  ₹250</text>
+<rect x="1162" y="418" width="478" height="183" fill="#202331" stroke="none" rx="18" stroke-width="2"/>
+<text x="1192" y="461" fill="#ffca91" font-family="Arial, Liberation Sans, sans-serif" font-size="28" font-weight="700" text-anchor="start">Host approval</text>
+<text x="1192" y="501" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">The full ₹500 counts toward the cap.</text>
+<text x="1192" y="536" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Guests see the shared outcome.</text>
+<text x="1192" y="571" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">No money changes hands.</text>
+</svg>

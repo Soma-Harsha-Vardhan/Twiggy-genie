@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="620" viewBox="0 0 1680 620" role="img" aria-labelledby="ti sub">
+<title id="ti">Pick for me</title>
+<desc id="sub">Hyderabad   /   Hearty   /   Best rating   /   One portion under ₹300</desc>
+<defs>
+<linearGradient id="navy">
+<stop stop-color="#1c202d"/>
+<stop offset="1" stop-color="#193d38"/>
+</linearGradient>
+</defs>
+<rect x="0" y="0" width="1680" height="620" fill="#faf8f3" stroke="none" rx="0" stroke-width="2"/>
+<rect x="0" y="0" width="1680" height="148" fill="url(#navy)" stroke="none" rx="0" stroke-width="2"/>
+<rect x="44" y="45" width="55" height="55" fill="#ffbf80" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(51.5 52.5)">
+<path d="M16 5Q17 18 31 21Q18 22 16 37Q14 23 1 21Q14 18 16 5Z M32 3v11 M26 8h12 M32 30v7 M28 34h8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="123" y="66" fill="#fff" font-family="Georgia, Liberation Serif, serif" font-size="43" font-weight="700" text-anchor="start">Pick for me</text>
+<text x="123" y="109" fill="#e0e5ed" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">Hyderabad   /   Hearty   /   Best rating   /   One portion under ₹300</text>
+<text x="1636" y="60" fill="#ffca91" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="700" text-anchor="end">TWIGGY   /   GENIE</text>
+<text x="1636" y="102" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="600" text-anchor="end">01    MEAL DISCOVERY</text>
+<text x="48" y="212" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="31" font-weight="700" text-anchor="start">Which dish is worth the wait?</text>
+<text x="48" y="250" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">Skip unwanted dishes, then compare eligible options within ten minutes of the fastest.</text>
+<rect x="44" y="280" width="981" height="258" fill="#fff" stroke="#d7dfdb" rx="22" stroke-width="2"/>
+<rect x="103" y="406" width="859" height="15" fill="#e8eae7" stroke="none" rx="8" stroke-width="2"/>
+<rect x="103" y="406" width="430" height="15" fill="#56ae90" stroke="none" rx="8" stroke-width="2"/>
+<text x="105" y="337" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="700" text-anchor="start">Fastest</text>
+<text x="105" y="375" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="28" font-weight="700" text-anchor="start">19 min</text>
+<rect x="93" y="400" width="26" height="26" fill="#203046" stroke="#fff" rx="13" stroke-width="2"/>
+<text x="105" y="467" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="700" text-anchor="start">Paneer Biryani</text>
+<text x="105" y="502" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">₹286  ·  ★ 4.8</text>
+<text x="532" y="337" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="700" text-anchor="middle">Genie’s pick</text>
+<text x="532" y="375" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="28" font-weight="700" text-anchor="middle">24 min</text>
+<rect x="520" y="400" width="26" height="26" fill="#114f44" stroke="#fff" rx="13" stroke-width="2"/>
+<text x="532" y="467" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="700" text-anchor="middle">Veg Dum Biryani</text>
+<text x="532" y="502" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="middle">₹286  ·  ★ 4.9</text>
+<text x="959" y="337" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="700" text-anchor="end">Cutoff</text>
+<text x="959" y="375" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="28" font-weight="700" text-anchor="end">29 min</text>
+<rect x="947" y="400" width="26" height="26" fill="#3e5064" stroke="#fff" rx="13" stroke-width="2"/>
+<text x="959" y="467" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="700" text-anchor="end">+10 min</text>
+<text x="959" y="502" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="end">Wait limit</text>
+<rect x="1053" y="280" width="583" height="258" fill="#114f44" stroke="none" rx="22" stroke-width="2"/>
+<rect x="1083" y="308" width="55" height="55" fill="#ffca91" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(1090.5 315.5)">
+<path d="M16 5Q17 18 31 21Q18 22 16 37Q14 23 1 21Q14 18 16 5Z M32 3v11 M26 8h12 M32 30v7 M28 34h8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="1156" y="345" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="32" font-weight="700" text-anchor="start">Veg Dum Biryani</text>
+<text x="1085" y="402" fill="#96e4ca" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="700" text-anchor="start">Masala Point 100   /   ₹286</text>
+<text x="1085" y="449" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="400" text-anchor="start">Wait 5 minutes for a 0.1 higher rating</text>
+<text x="1085" y="482" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="400" text-anchor="start">at the same price. You decide whether</text>
+<text x="1085" y="515" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="400" text-anchor="start">to add it.</text>
+<text x="46" y="587" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Example from the test menu. A cart from another city allows previews only. Clear it explicitly or return to the original city.</text>
+</svg>

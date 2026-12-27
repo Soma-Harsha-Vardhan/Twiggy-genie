@@ -496,3 +496,8 @@
 @media (min-width:961px) and (max-width:1420px) {
   .workspace header nav button {padding-inline:9px;gap:7px;font-size:.88rem}
 }
+.pick-page .pick-decision > p { color:#f3eee9 }
+.pick-city {display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 20px;margin:18px 0;border-radius:16px;background:#fff0da;border:1px solid #ead1b2;color:#5b341d}
+.pick-city > div {flex:1 1 295px}
+.pick-page .pick-city p {color:#674631;line-height:1.45;font-size:.9rem;margin:5px 0 0}
+.pick-city button {background:#fffaf4;border:1px solid #cd9569;border-radius:10px;padding:10px 14px}

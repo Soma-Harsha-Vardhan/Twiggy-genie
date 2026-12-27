@@ -3,7 +3,7 @@ import { decide, belongs, families, type Mood, typeOfDish } from "../src/chat/pi
 import type { Cart } from "../src/chat/contracts.js";
 import type { Kitchens } from "../src/dining.js";
 import { api } from "./api.js";
-import { eligibleDishes } from "./daypart.js";
+import { pickerOptions } from "./daypart.js";
 import { FoodArt } from "./results.js";
 
 export function Pick({
@@ -49,7 +49,8 @@ export function Pick({
         {notice && <button onClick={() => retry(request + 1)}>Retry</button>}
       </section>
     );
-  const all = eligibleDishes(menu, cart, qty).map((d) => ({ ...d, etaMinutes: d.eta, totalPrice: d.total }));
+  const { preview, dishes } = pickerOptions(menu, cart, qty);
+  const all = dishes.map((d) => ({ ...d, etaMinutes: d.eta, totalPrice: d.total }));
   const keys = [...new Set([...skip, ...families.filter((f) => all.some((d) => belongs(d.name, f)))])];
   const result = decide(all, mood, skip, wait, priceFirst);
   const d = result?.winner;
@@ -57,8 +58,31 @@ export function Pick({
     setSkip(skip.includes(key) ? skip.filter((k) => k !== key) : [...skip, key]);
     say("");
   };
+  async function clearOldCart() {
+    if (!preview || busy || pending || !cart?.restaurant) return;
+    if (
+      !window.confirm(
+        "Clear the ₹" +
+          cart.payable +
+          " cart from " +
+          cart.restaurant.name +
+          " and reset its request limits? Your profile stays the same. No dish will be added.",
+      )
+    )
+      return;
+    lock(true);
+    try {
+      await api("cart", undefined, "DELETE");
+      say("Previous cart cleared. Check the updated pick before adding.");
+      imported();
+    } catch (e) {
+      say(e instanceof Error ? e.message : "Could not clear the cart. Please refresh it.");
+    } finally {
+      lock(false);
+    }
+  }
   async function add() {
-    if (!d || pending || busy) return;
+    if (preview || !d || pending || busy) return;
     lock(true);
     say("");
     try {
@@ -78,6 +102,23 @@ export function Pick({
         Pick <i>for me</i>
       </h1>
       <p>How long would you wait for a better match? Slide to compare with the fastest dish.</p>
+      {preview && cart.restaurant && (
+        <div className="pick-city">
+          <div>
+            <b>
+              Previewing {cart.delivery.city} picks up to ₹{cart.budget}
+            </b>
+            <p>
+              Your ₹{cart.payable} cart is from {cart.restaurant.name} in {cart.restaurant.city}. Switch back in
+              your profile to keep ordering there, or clear that cart to add a local dish. Clearing also resets
+              its request limits.
+            </p>
+          </div>
+          <button disabled={pending || busy} onClick={clearOldCart}>
+            Clear {cart.restaurant.city} cart
+          </button>
+        </div>
+      )}
       <fieldset disabled={busy || pending} className="pick-grid">
         <div className="pick-form">
           <h3>What sounds good?</h3>
@@ -172,9 +213,13 @@ export function Pick({
                 {d.diet} · Spice {d.spice}/5 · Listed allergens ·{" "}
                 {d.allergens.join(", ").replaceAll("_", " ") || "None listed"}
               </small>
-              <button className="primary" onClick={add}>
-                {pending ? "Adding…" : "+ Add " + qty + " · ₹" + d.total}
-              </button>
+              {preview ? (
+                <b>Preview only · {cart.delivery.city}</b>
+              ) : (
+                <button className="primary" onClick={add}>
+                  {pending ? "Adding…" : "+ Add " + qty + " · ₹" + d.total}
+                </button>
+              )}
               <button className="pass" onClick={() => toggle(typeOfDish(d.name))}>
                 Skip {typeOfDish(d.name)} and pick again →
               </button>
@@ -183,8 +228,29 @@ export function Pick({
             <>
               <h2>No match yet</h2>
               <p>
-                Try fewer portions, another mood or remove a skip. Your cart and profile limits still apply.
+                {!preview && cart.restaurant && (
+                  <>
+                    Your cart is limited to {cart.restaurant.name} with ₹{cart.remaining} remaining.{" "}
+                  </>
+                )}
+                {all.length
+                  ? "Try another mood or remove a skip."
+                  : qty > 1
+                    ? "Try fewer portions."
+                    : "No dish fits the current budget and restrictions."}
               </p>
+              {(qty > 1 || mood !== "balanced" || skip.length > 0) && (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setQty(1);
+                    setMood("balanced");
+                    setSkip([]);
+                  }}
+                >
+                  Reset portions, mood and skips
+                </button>
+              )}
             </>
           )}
         </div>

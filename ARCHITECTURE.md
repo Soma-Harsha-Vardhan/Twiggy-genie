@@ -8,7 +8,9 @@
 
 [Open the full-size diagram](docs/architecture.svg)
 
-Follow the top row from a browser request to the shared commerce service. The external assistant enters through the MCP endpoint. The lower row separates evaluation, persistent records and delivery updates. React submits chat events to Express. An external assistant connects directly to the Streamable HTTP endpoint. The browser's chat agent also uses an MCP client, with a delegated credential tied to the caller. Both paths reach the same policy and commerce services. Browse, group rooms, history and voice use authenticated companion HTTP routes.
+Start at the browser and follow the delegated MCP client down to the shared commerce checks. External assistants enter from the right with a user token. Gemini and Groq can suggest a search or explain food. Only the commerce service can authorize purchases. Browse, group rooms, history and voice use companion HTTP routes.
+
+[Picker comparison](docs/pick-for-me.svg) · [Budget retry and confirmation](docs/checkout.svg) · [Group checkout](docs/groups.svg)
 
 **Example request** — “It's lunch time. I want something good for lunch with high rating under 500 rupees.”
 
@@ -31,7 +33,11 @@ Follow the top row from a browser request to the shared commerce service. The ex
 | Verify a dish or a total | [MCP contracts](src/mcp/schemas.ts) and [commerce](src/commerce/service.ts) | Server data determines availability, totals and approval state. |
 | Explain a food | Food guide | General model text is labelled and screened. It is never parsed as a command or accepted as evidence for an allergen or price. |
 
-## Phase 10.5 · Pick for me
+## Pick for me
+
+**City changes.** A restaurant ID from Bengaluru cannot match any Hyderabad menu. In `web/daypart.ts`, `pickerOptions` detects the city mismatch before narrowing to the cart restaurant. For a local preview it evaluates the new meal independently under the existing limits. In a same-city cart the restaurant and the remaining spend still apply.
+
+`web/cards.tsx` suppresses the impossible cross-city ETA. `web/pick.tsx` disables adding in preview mode. Cancelling the clear prompt keeps the cart. Confirming calls `DELETE /api/cart`, resets request limits and recomputes the recommendation. Adding still requires a separate click. The commerce service continues to reject cross-city orders.
 
 The sidebar uses the profile-filtered city menu and active cart limits. Chat uses the same MCP search as ordinary recommendations, scanning up to four pages of five restaurants. A personal follow-up can reuse the displayed shortlist and its explanation. Neither path adds an item until the user selects it. Cart writes still go through the commerce service.
 
@@ -512,7 +518,7 @@ Only the current phrasing, the projected food target, an assistant-mode marker a
 
 The evaluator blocks non-loopback fetches in both modes. Its simulated provider echoes the permitted dish with default heat and rank, without access to expected outcomes. Real opt-in CLI checks use synthetic requests only and never construct a commerce service.
 
-Future Genie Rescue can associate repeatable incident events with existing order IDs while preserving purchase snapshots and normal milestones. Substitutions need fresh approval. Preference inference, group ordering and incident processing remain future work.
+Future Genie Rescue can associate repeatable incident events with existing order IDs while preserving purchase snapshots and normal milestones. Substitutions need fresh approval. Group rooms already support host checkout. Persistent incident processing remains future work.
 
 ## Trust boundaries
 

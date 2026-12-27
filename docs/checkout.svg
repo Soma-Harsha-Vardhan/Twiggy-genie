@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="658" viewBox="0 0 1680 658" role="img" aria-labelledby="ti sub">
+<title id="ti">A budget that survives a retry</title>
+<desc id="sub">The cart holds a ₹343 dish. The profile allows ₹500, but the user sets a ₹300 maximum.</desc>
+<defs>
+<linearGradient id="navy">
+<stop stop-color="#1c202d"/>
+<stop offset="1" stop-color="#193d38"/>
+</linearGradient>
+</defs>
+<rect x="0" y="0" width="1680" height="658" fill="#faf8f3" stroke="none" rx="0" stroke-width="2"/>
+<rect x="0" y="0" width="1680" height="148" fill="url(#navy)" stroke="none" rx="0" stroke-width="2"/>
+<rect x="44" y="45" width="55" height="55" fill="#ffbf80" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(51.5 52.5)">
+<path d="M16 5Q17 18 31 21Q18 22 16 37Q14 23 1 21Q14 18 16 5Z M32 3v11 M26 8h12 M32 30v7 M28 34h8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="123" y="66" fill="#fff" font-family="Georgia, Liberation Serif, serif" font-size="43" font-weight="700" text-anchor="start">A budget that survives a retry</text>
+<text x="123" y="109" fill="#e0e5ed" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">The cart holds a ₹343 dish. The profile allows ₹500, but the user sets a ₹300 maximum.</text>
+<text x="1636" y="60" fill="#ffca91" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="700" text-anchor="end">TWIGGY   /   GENIE</text>
+<text x="1636" y="102" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="600" text-anchor="end">02    CHECKOUT SAFETY</text>
+<rect x="40" y="195" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="62" y="216" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(69.5 223.5)">
+<path d="M6 13h28l3 24H3z M12 18V9a8 8 0 0 1 16 0v9 M14 25q6 8 12 0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="135" y="234" fill="#963d16" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">01   /   PREVIEW</text>
+<text x="135" y="269" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Apply the ₹300 cap</text>
+<text x="63" y="312" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Lock the cart and save the lower limit.</text>
+<text x="63" y="343" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Invalidate any earlier approval.</text>
+<rect x="601" y="195" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="623" y="216" width="55" height="55" fill="#ffb798" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(630.5 223.5)">
+<path d="M6 16h28v21H6z M11 16V9q9-13 18 0v7 M20 23v7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="696" y="234" fill="#963d16" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">02   /   REJECT</text>
+<text x="696" y="269" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">₹343 exceeds ₹300</text>
+<text x="624" y="312" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Return a budget error.</text>
+<text x="624" y="343" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Issue no confirmation ID.</text>
+<rect x="1162" y="195" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="1184" y="216" width="55" height="55" fill="#ffb798" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(1191.5 223.5)">
+<path d="M20 2L4 8v9q0 14 16 21q16-7 16-21V8z M12 19l6 6 11-12" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="1257" y="234" fill="#963d16" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">03   /   RETRY</text>
+<text x="1257" y="269" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">The cap still applies</text>
+<text x="1185" y="312" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">A retry without a new limit still fails.</text>
+<text x="1185" y="343" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">The cart stays ₹43 over budget.</text>
+<path d="M520 284L598 284" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(598 284) rotate(0)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<path d="M1081 284L1159 284" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(1159 284) rotate(0)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<path d="M1401 371V402H277" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<path d="M277 402L277 432" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(277 432) rotate(90)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<rect x="40" y="435" width="1600" height="177" fill="#e2f4ec" stroke="#afd5c6" rx="21" stroke-width="2"/>
+<text x="68" y="491" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="28" font-weight="700" text-anchor="start">Adjust the cart</text>
+<text x="68" y="538" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">Choose an eligible ₹270 dish.</text>
+<text x="68" y="574" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">Preview the revised total.</text>
+<text x="631" y="491" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="28" font-weight="700" text-anchor="start">Confirm the quote</text>
+<text x="631" y="538" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">Show the amount and ETA.</text>
+<text x="631" y="574" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">Wait for explicit user approval.</text>
+<text x="1189" y="491" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="28" font-weight="700" text-anchor="start">Validate again</text>
+<text x="1189" y="538" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">Check expiry, owner and cart version.</text>
+<text x="1189" y="574" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">Consume the ID once on success.</text>
+<path d="M520 522L598 522" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#114f44" fill="none"/>
+<g transform="translate(598 522) rotate(0)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#114f44" fill="#114f44"/>
+</g>
+<path d="M1081 522L1159 522" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#114f44" fill="none"/>
+<g transform="translate(1159 522) rotate(0)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#114f44" fill="#114f44"/>
+</g>
+</svg>

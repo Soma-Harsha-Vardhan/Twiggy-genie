@@ -27,8 +27,10 @@ export function Basket({ cart, send }: { cart: Cart | undefined; send: Send }) {
           <button key={mode} onClick={() => send({ kind: "swap", mode, dishId })}>Find {mode}</button>)}</div>
       </article>)}
     <button onClick={() => send({ kind: "clear" })}>Clear cart</button>
-    <div className="row">Delivery estimate <b>{cart.delivery.etaMinutes} min</b></div>
-    {!cart.safety.allowed && <p role="alert">{cart.safety.message}</p>}
+    {cart.restaurant && cart.restaurant.city !== cart.delivery.city
+      ? <div role="alert">This cart is from {cart.restaurant.city}. Delivery to {cart.delivery.city} is unavailable.</div>
+      : <div className="row">Delivery estimate <b>{cart.delivery.etaMinutes} min</b></div>}
+    {!cart.safety.allowed && cart.safety.code !== "CITY_MISMATCH" && <p role="alert">{cart.safety.message}</p>}
   </>;
 }
 

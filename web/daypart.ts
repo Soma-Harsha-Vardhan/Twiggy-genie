@@ -79,3 +79,14 @@ export function shortlist(menu: Kitchens, period: Period, cart: Cart, portions: 
 export function shares(total: number, count: number) {
   return Array.from({ length: count }, (_, i) => Math.floor(total / count) + Number(i < total % count));
 }
+
+// Read-only preview for a new delivery city. Carry all request restrictions over,
+// but never count the previous city's items, distance or kitchen as local.
+export function pickerOptions(menu: Kitchens, cart: Cart, portions: number) {
+  const preview = !!cart.restaurant && cart.restaurant.city !== cart.delivery.city;
+  const source = preview ? {
+    ...cart, restaurant: null, items: [], subtotal: 0, payable: 0, remaining: cart.budget,
+    exceeded: 0, delivery: { ...cart.delivery, etaMinutes: 0 },
+  } : cart;
+  return { preview, dishes: eligibleDishes(menu, source, portions) };
+}

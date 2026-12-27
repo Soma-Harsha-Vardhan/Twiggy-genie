@@ -1,237 +1,172 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1220" viewBox="0 0 1800 1220" role="img" aria-labelledby="title desc">
-<title id="title">Twiggy Genie | System architecture</title>
-<desc id="desc">Browser chat and external MCP clients share eight tools. Optional model suggestions cannot purchase food. The commerce server checks profiles, prices, cart versions and confirmations before writing to PostgreSQL. SSE returns progress. Evaluation uses isolated scenarios.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1300" viewBox="0 0 1680 1300" role="img" aria-labelledby="ti sub">
+<title id="ti">From a request to a confirmed order</title>
+<desc id="sub">React and external assistants share one commerce service. Only the server can authorize a cart change.</desc>
 <defs>
-<pattern id="h" patternUnits="userSpaceOnUse" width="10" height="10">
-<path d="M-1 1L1-1M0 10L10 0M9 11L11 9" stroke="#152433" opacity=".075" stroke-width="1.4"/>
-</pattern>
+<linearGradient id="navy">
+<stop stop-color="#1c202d"/>
+<stop offset="1" stop-color="#193d38"/>
+</linearGradient>
 </defs>
-<rect x="0" y="0" width="1800" height="1220" fill="#fffefa" stroke="none" rx="0" stroke-width="2"/>
-<rect x="37" y="34" width="55" height="55" fill="#ffbf80" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(44.5 41.5)">
+<rect x="0" y="0" width="1680" height="1300" fill="#faf8f3" stroke="none" rx="0" stroke-width="2"/>
+<rect x="0" y="0" width="1680" height="148" fill="url(#navy)" stroke="none" rx="0" stroke-width="2"/>
+<rect x="44" y="45" width="55" height="55" fill="#ffbf80" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(51.5 52.5)">
 <path d="M16 5Q17 18 31 21Q18 22 16 37Q14 23 1 21Q14 18 16 5Z M32 3v11 M26 8h12 M32 30v7 M28 34h8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
 </g>
-<text x="108" y="75" fill="#203046" font-family="Georgia, Liberation Serif, serif" font-size="46" font-weight="700" text-anchor="start">Twiggy Genie</text>
-<text x="430" y="74" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="34" font-weight="400" text-anchor="start">System architecture</text>
-<text x="1763" y="55" fill="#287258" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="700" text-anchor="end">6 CITIES   /   120 RESTAURANTS   /   3,000 DISHES</text>
-<text x="1763" y="86" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="end">TypeScript   ·   Node.js   ·   Render</text>
-<rect x="35" y="137" width="459" height="545" fill="#fff3c9" stroke="#c18d2e" rx="30" stroke-width="2"/>
-<rect x="35" y="137" width="459" height="545" fill="url(#h)" stroke="none" rx="30" stroke-width="2"/>
-<rect x="55" y="153" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(62.5 160.5)">
+<text x="123" y="66" fill="#fff" font-family="Georgia, Liberation Serif, serif" font-size="43" font-weight="700" text-anchor="start">From a request to a confirmed order</text>
+<text x="123" y="109" fill="#e0e5ed" font-family="Arial, Liberation Sans, sans-serif" font-size="23" font-weight="400" text-anchor="start">React and external assistants share one commerce service. Only the server can authorize a cart change.</text>
+<text x="1636" y="60" fill="#ffca91" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="700" text-anchor="end">TWIGGY   /   GENIE</text>
+<text x="1636" y="102" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="600" text-anchor="end">SYSTEM ARCHITECTURE</text>
+<rect x="40" y="192" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="62" y="213" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(69.5 220.5)">
 <path d="M2 4h36v24H2z M20 28v7 M12 36h16 M8 11h24 M9 17h15 M9 22h10" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
 </g>
-<text x="126" y="191" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Genie web app</text>
-<rect x="53" y="224" width="423" height="121" fill="#fffffe" stroke="#c18d2e" rx="18" stroke-width="2"/>
-<rect x="69" y="240" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(76.5 247.5)">
-<path d="M14 9a6 6 0 0 1 12 0v10a6 6 0 0 1-12 0z M8 16v4a12 12 0 0 0 24 0v-4 M20 33v5 M15 38h10" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-</g>
-<text x="138" y="262" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="700" text-anchor="start">React chat</text>
-<text x="138" y="293" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">English and Hinglish</text>
-<text x="138" y="321" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Dictate, review or listen</text>
-<rect x="53" y="362" width="423" height="138" fill="#fffffe" stroke="#c18d2e" rx="18" stroke-width="2"/>
-<rect x="69" y="378" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(76.5 385.5)">
-<path d="M5 4l12 31 5-11 11-5z M23 25l10 10 M25 4l-3 5 M34 9l-5 4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-</g>
-<text x="138" y="400" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="700" text-anchor="start">Browse &amp; Pick for me</text>
-<text x="138" y="431" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Meal ideas by time of day</text>
-<text x="138" y="459" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Mood, skips and extra wait</text>
-<text x="138" y="487" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Price and rating comparisons</text>
-<rect x="53" y="517" width="423" height="146" fill="#fffffe" stroke="#c18d2e" rx="18" stroke-width="2"/>
-<rect x="69" y="533" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(76.5 540.5)">
-<path d="M15 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0M10 36v-6q10-13 21 0v6z M4 14a4 4 0 0 0 8 0a4 4 0 0 0-8 0M2 29q1-7 9-6 M30 13a4 4 0 0 0 8 0a4 4 0 0 0-8 0M30 23q7 0 8 6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-</g>
-<text x="138" y="555" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="700" text-anchor="start">Live cart &amp; groups</text>
-<text x="138" y="586" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Invite friends and split bills</text>
-<text x="138" y="614" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Check savings and deadlines</text>
-<text x="138" y="642" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Host confirms group orders</text>
-<rect x="35" y="741" width="459" height="155" fill="#f1e9ff" stroke="#9c82bc" rx="30" stroke-width="2"/>
-<rect x="35" y="741" width="459" height="155" fill="url(#h)" stroke="none" rx="30" stroke-width="2"/>
-<rect x="55" y="757" width="55" height="55" fill="#d7bcff" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(62.5 764.5)">
-<path d="M4 11h32v23H4z M20 5v6 M17 4h6 M12 18v4 M28 18v4 M15 28h10 M1 19v7 M39 19v7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-</g>
-<text x="126" y="795" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">External assistant</text>
-<text x="60" y="851" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">MCP client with a user bearer token</text>
-<text x="60" y="879" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Streamable HTTP</text>
-<rect x="628" y="137" width="515" height="545" fill="#e7efff" stroke="#6893be" rx="30" stroke-width="2"/>
-<rect x="628" y="137" width="515" height="545" fill="url(#h)" stroke="none" rx="30" stroke-width="2"/>
-<rect x="648" y="153" width="55" height="55" fill="#a2cefc" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(655.5 160.5)">
-<path d="M4 5h32v12H4z M4 23h32v12H4z M10 11h1 M10 29h1 M23 11h7 M23 29h7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-</g>
-<text x="719" y="191" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Express backend</text>
-<rect x="646" y="224" width="479" height="121" fill="#fffffe" stroke="#6893be" rx="18" stroke-width="2"/>
-<rect x="662" y="240" width="55" height="55" fill="#a2cefc" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(669.5 247.5)">
+<text x="135" y="231" fill="#963d16" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">01   /   REACT + VITE</text>
+<text x="135" y="266" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Genie web app</text>
+<text x="63" y="309" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">English, Hinglish and voice drafts</text>
+<text x="63" y="340" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Meal picks, browse and a live cart</text>
+<rect x="601" y="192" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="623" y="213" width="55" height="55" fill="#a2cefc" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(630.5 220.5)">
 <path d="M3 6h34v23H17L7 37v-8H3z M10 14h20 M10 21h11" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
 </g>
-<text x="731" y="262" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="700" text-anchor="start">Conversation agent</text>
-<text x="731" y="293" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Keep context and parse constraints.</text>
-<text x="731" y="321" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Ask for missing details before acting.</text>
-<rect x="646" y="379" width="479" height="121" fill="#fffffe" stroke="#9c82bc" rx="18" stroke-width="2"/>
-<rect x="662" y="395" width="55" height="55" fill="#d7bcff" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(669.5 402.5)">
+<text x="696" y="231" fill="#235d83" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">02   /   POST /api/chat</text>
+<text x="696" y="266" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Express chat agent</text>
+<text x="624" y="309" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Parse limits and resolve follow-ups.</text>
+<text x="624" y="340" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Stream answers and tool calls via SSE.</text>
+<rect x="1162" y="192" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="1184" y="213" width="55" height="55" fill="#d7bcff" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(1191.5 220.5)">
 <path d="M16 5Q17 18 31 21Q18 22 16 37Q14 23 1 21Q14 18 16 5Z M32 3v11 M26 8h12 M32 30v7 M28 34h8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
 </g>
-<text x="731" y="417" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="700" text-anchor="start">Optional AI services</text>
-<text x="731" y="448" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Gemini with Groq fallback</text>
-<text x="731" y="476" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Whisper for voice transcription</text>
-<rect x="646" y="517" width="479" height="146" fill="#fffffe" stroke="#6893be" rx="18" stroke-width="2"/>
-<rect x="662" y="533" width="55" height="55" fill="#a2cefc" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(669.5 540.5)">
-<path d="M6 16h28v21H6z M11 16V9q9-13 18 0v7 M20 23v7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<text x="1257" y="231" fill="#5f468e" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">OPTIONAL   /   READ ONLY</text>
+<text x="1257" y="266" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Gemini &amp; Groq</text>
+<text x="1185" y="309" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Suggest intent or explain a dish.</text>
+<text x="1185" y="340" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Local rules work without a provider.</text>
+<path d="M520 277L598 277" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(598 277) rotate(0)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
 </g>
-<text x="731" y="555" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="24" font-weight="700" text-anchor="start">Authenticated HTTP APIs</text>
-<text x="731" y="586" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Sessions, demo tokens and profiles</text>
-<text x="731" y="614" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Menu browsing, group rooms, orders</text>
-<text x="731" y="642" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Server validates each cart change.</text>
-<rect x="628" y="741" width="515" height="155" fill="#f1e9ff" stroke="#9c82bc" rx="30" stroke-width="2"/>
-<rect x="628" y="741" width="515" height="155" fill="url(#h)" stroke="none" rx="30" stroke-width="2"/>
-<rect x="648" y="757" width="55" height="55" fill="#d7bcff" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(655.5 764.5)">
+<path d="M1081 277L1159 277" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#5f468e" fill="none"/>
+<g transform="translate(1159 277) rotate(0)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#5f468e" fill="#5f468e"/>
+</g>
+<path d="M1159 294L1081 294" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#5f468e" fill="none"/>
+<g transform="translate(1081 294) rotate(180)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#5f468e" fill="#5f468e"/>
+</g>
+<rect x="40" y="440" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="62" y="461" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(69.5 468.5)">
+<path d="M4 5h32v12H4z M4 23h32v12H4z M10 11h1 M10 29h1 M23 11h7 M23 29h7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="135" y="479" fill="#963d16" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">WEB ROUTES   /   SESSION OR TOKEN</text>
+<text x="135" y="514" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Companion APIs</text>
+<text x="63" y="557" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Profile, groups, menu and order history</text>
+<text x="63" y="588" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Voice clips go to Whisper on request.</text>
+<rect x="601" y="440" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="623" y="461" width="55" height="55" fill="#8dddb4" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(630.5 468.5)">
 <path d="M13 3v9 M27 3v9 M7 12h26v6a13 13 0 0 1-26 0z M20 31v7 M15 19h10" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
 </g>
-<text x="719" y="795" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">MCP server    /mcp</text>
-<text x="652" y="850" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Authenticate the user and validate input.</text>
-<text x="652" y="878" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Eight tools with typed inputs and outputs</text>
-<rect x="1275" y="137" width="490" height="759" fill="#e0f4e6" stroke="#549779" rx="30" stroke-width="2"/>
-<rect x="1275" y="137" width="490" height="759" fill="url(#h)" stroke="none" rx="30" stroke-width="2"/>
-<rect x="1295" y="153" width="55" height="55" fill="#8dddb4" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(1302.5 160.5)">
+<text x="696" y="479" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">03   /   POST /mcp</text>
+<text x="696" y="514" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">MCP server</text>
+<text x="624" y="557" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Validate the token and typed arguments.</text>
+<text x="624" y="588" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Load the profile linked to the caller.</text>
+<rect x="1162" y="440" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="1184" y="461" width="55" height="55" fill="#d7bcff" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(1191.5 468.5)">
+<path d="M4 11h32v23H4z M20 5v6 M17 4h6 M12 18v4 M28 18v4 M15 28h10 M1 19v7 M39 19v7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+</g>
+<text x="1257" y="479" fill="#5f468e" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">EXTERNAL CLIENT   /   BEARER</text>
+<text x="1257" y="514" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">AI assistant</text>
+<text x="1185" y="557" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Streamable HTTP with a user token</text>
+<text x="1185" y="588" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Same account, same cart and limits</text>
+<path d="M278 368L278 438" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(278 438) rotate(90)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<text x="297" y="410" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="600" text-anchor="start">Web actions</text>
+<path d="M840 368L840 438" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(840 438) rotate(90)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<text x="858" y="410" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="600" text-anchor="start">Delegated MCP client</text>
+<path d="M1159 526L1081 526" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#5f468e" fill="none"/>
+<g transform="translate(1081 526) rotate(180)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#5f468e" fill="#5f468e"/>
+</g>
+<path d="M278 616L278 677" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(278 677) rotate(90)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<path d="M840 616L840 677" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(840 677) rotate(90)">
+<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+</g>
+<rect x="40" y="680" width="1600" height="301" fill="url(#navy)" stroke="none" rx="23" stroke-width="2"/>
+<rect x="66" y="697" width="55" height="55" fill="#96e4ca" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(73.5 704.5)">
 <path d="M20 2L4 8v9q0 14 16 21q16-7 16-21V8z M12 19l6 6 11-12" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
 </g>
-<text x="1366" y="191" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Commerce service</text>
-<rect x="1293" y="224" width="454" height="202" fill="#fffffe" stroke="#549779" rx="18" stroke-width="2"/>
-<rect x="1308" y="239" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(1315.5 246.5)">
-<path d="M4 16a12 12 0 1 1 24 0a12 12 0 1 1-24 0 M25 25l12 12 M11 16h10 M16 11v10" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-</g>
-<text x="1377" y="274" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="25" font-weight="700" text-anchor="start">Menu search</text>
-<text x="1317" y="321" fill="#185b49" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="700" text-anchor="start">search_restaurants</text>
-<text x="1317" y="346" fill="#185b49" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="700" text-anchor="start">get_menu</text>
-<text x="1317" y="380" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Open venues, city, diet and allergens</text>
-<text x="1317" y="406" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Spice, rating, total price and ETA</text>
-<rect x="1293" y="448" width="454" height="202" fill="#fffffe" stroke="#549779" rx="18" stroke-width="2"/>
-<rect x="1308" y="463" width="55" height="55" fill="#ffb798" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(1315.5 470.5)">
-<path d="M6 13h28l3 24H3z M12 18V9a8 8 0 0 1 16 0v9 M14 25q6 8 12 0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-</g>
-<text x="1377" y="498" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="25" font-weight="700" text-anchor="start">Cart &amp; preview</text>
-<text x="1317" y="545" fill="#185b49" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="700" text-anchor="start">add_to_cart  ·  view_cart</text>
-<text x="1317" y="570" fill="#185b49" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="700" text-anchor="start">preview_order</text>
-<text x="1317" y="604" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Keep tighter caps after rejection.</text>
-<text x="1317" y="630" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Bind each approval to a cart version.</text>
-<rect x="1293" y="672" width="454" height="202" fill="#fffffe" stroke="#549779" rx="18" stroke-width="2"/>
-<rect x="1308" y="687" width="55" height="55" fill="#8dddb4" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(1315.5 694.5)">
-<path d="M20 2L4 8v9q0 14 16 21q16-7 16-21V8z M12 19l6 6 11-12" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-</g>
-<text x="1377" y="722" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="25" font-weight="700" text-anchor="start">Approval &amp; tracking</text>
-<text x="1317" y="769" fill="#185b49" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="700" text-anchor="start">place_order  ·  track_order</text>
-<text x="1317" y="794" fill="#185b49" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="700" text-anchor="start">cancel_order</text>
-<text x="1317" y="828" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Check approval, expiry and ownership.</text>
-<text x="1317" y="854" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">Ask twice for totals above ₹2,000.</text>
-<path d="M495 270L625 270" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<g transform="translate(625 270) rotate(0)">
+<text x="139" y="734" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="31" font-weight="700" text-anchor="start">Shared commerce checks</text>
+<text x="1608" y="732" fill="#96e4ca" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="700" text-anchor="end">8 typed MCP tools    /    Node.js + TypeScript</text>
+<path d="M69 769H1610M548 792V959M1074 792V959" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#526669" fill="none"/>
+<text x="72" y="815" fill="#ffca91" font-family="Arial, Liberation Sans, sans-serif" font-size="27" font-weight="700" text-anchor="start">01   Search the menu</text>
+<text x="72" y="855" fill="#96e4ca" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="600" text-anchor="start">search_restaurants</text>
+<text x="72" y="884" fill="#96e4ca" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="600" text-anchor="start">get_menu</text>
+<text x="72" y="925" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">One dish must fit city, opening hours,</text>
+<text x="72" y="955" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">diet, allergens, rating, spice, cost and ETA.</text>
+<text x="578" y="815" fill="#ffca91" font-family="Arial, Liberation Sans, sans-serif" font-size="27" font-weight="700" text-anchor="start">02   Check the cart</text>
+<text x="578" y="855" fill="#96e4ca" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="600" text-anchor="start">add_to_cart  ·  view_cart</text>
+<text x="578" y="884" fill="#96e4ca" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="600" text-anchor="start">preview_order</text>
+<text x="578" y="925" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Reprice the full cart. Keep tighter caps</text>
+<text x="578" y="955" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">after rejection. Bind approval to the cart.</text>
+<text x="1105" y="815" fill="#ffca91" font-family="Arial, Liberation Sans, sans-serif" font-size="27" font-weight="700" text-anchor="start">03   Place and track</text>
+<text x="1105" y="855" fill="#96e4ca" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="600" text-anchor="start">place_order  ·  track_order</text>
+<text x="1105" y="884" fill="#96e4ca" font-family="Consolas, Liberation Mono, monospace" font-size="20" font-weight="600" text-anchor="start">cancel_order</text>
+<text x="1105" y="925" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Check ownership, version and expiry.</text>
+<text x="1105" y="955" fill="#fff" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Require a second approval above ₹2,000.</text>
+<path d="M278 983L278 1040" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(278 1040) rotate(90)">
 <path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
 </g>
-<text x="560" y="253" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="middle">POST</text>
-<text x="560" y="298" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="600" text-anchor="middle">/api/chat</text>
-<path d="M626 336L497 336" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#237463" fill="none"/>
-<g transform="translate(497 336) rotate(180)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#237463" fill="#237463"/>
-</g>
-<text x="560" y="324" fill="#237463" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="middle">SSE replies</text>
-<path d="M495 585L625 585" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<g transform="translate(625 585) rotate(0)">
+<path d="M840 983L840 1040" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(840 1040) rotate(90)">
 <path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
 </g>
-<text x="560" y="568" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle">Web APIs</text>
-<path d="M805 346L805 376" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#755198" fill="none"/>
-<g transform="translate(805 376) rotate(90)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#755198" fill="#755198"/>
-</g>
-<path d="M957 377L957 347" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#755198" fill="none"/>
-<g transform="translate(957 347) rotate(-90)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#755198" fill="#755198"/>
-</g>
-<path d="M494 821L625 821" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<g transform="translate(625 821) rotate(0)">
+<path d="M1400 1040L1400 983" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
+<g transform="translate(1400 983) rotate(-90)">
 <path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
 </g>
-<text x="560" y="801" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="middle">POST /mcp</text>
-<path d="M1144 284H1172V775" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#574684" fill="none"/>
-<path d="M1172 775L1146 775" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#574684" fill="none"/>
-<g transform="translate(1146 775) rotate(180)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#574684" fill="#574684"/>
-</g>
-<g transform="translate(1200 414) rotate(-90)">
-<text x="0" y="0" fill="#574684" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle">Delegated MCP client</text>
-</g>
-<path d="M1144 607H1162Q1172 590 1182 607H1253" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<path d="M1253 607L1272 607" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<g transform="translate(1272 607) rotate(0)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
-</g>
-<text x="1222" y="636" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="16" font-weight="700" text-anchor="middle">Cart API</text>
-<path d="M1144 823L1272 823" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<g transform="translate(1272 823) rotate(0)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
-</g>
-<text x="1208" y="808" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="18" font-weight="700" text-anchor="middle">Tool calls</text>
-<rect x="35" y="963" width="459" height="211" fill="#ffebe3" stroke="#cc8768" rx="30" stroke-width="2"/>
-<rect x="35" y="963" width="459" height="211" fill="url(#h)" stroke="none" rx="30" stroke-width="2"/>
-<rect x="55" y="979" width="55" height="55" fill="#ffb798" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(62.5 986.5)">
-<path d="M13 3h14 M16 3v13L4 34q-2 3 3 3h26q5 0 3-3L24 16V3 M12 24h16 M17 30h1 M23 28h1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-</g>
-<text x="126" y="1017" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Safety Lab &amp; Evals</text>
-<text x="58" y="1077" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">15 isolated safety checks with rollback</text>
-<text x="58" y="1110" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="400" text-anchor="start">40 sample prompts and failure replay</text>
-<text x="58" y="1144" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="400" text-anchor="start">Evaluation stays separate from planning.</text>
-<rect x="628" y="963" width="515" height="211" fill="#e7efff" stroke="#6893be" rx="30" stroke-width="2"/>
-<rect x="628" y="963" width="515" height="211" fill="url(#h)" stroke="none" rx="30" stroke-width="2"/>
-<rect x="648" y="979" width="55" height="55" fill="#a2cefc" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(655.5 986.5)">
+<rect x="40" y="1043" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="62" y="1064" width="55" height="55" fill="#8dddb4" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(69.5 1071.5)">
 <path d="M4 9C4 0 36 0 36 9C36 18 4 18 4 9V31C4 40 36 40 36 31V9 M4 20C4 29 36 29 36 20" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
 </g>
-<text x="719" y="1017" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Prisma &amp; PostgreSQL</text>
-<text x="652" y="1077" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Menus, profiles, tokens and carts</text>
-<text x="652" y="1110" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Confirmations, orders and event history</text>
-<text x="652" y="1144" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="400" text-anchor="start">Chat and active rooms stay in memory.</text>
-<rect x="1275" y="963" width="490" height="211" fill="#fff3c9" stroke="#c18d2e" rx="30" stroke-width="2"/>
-<rect x="1275" y="963" width="490" height="211" fill="url(#h)" stroke="none" rx="30" stroke-width="2"/>
-<rect x="1295" y="979" width="55" height="55" fill="#ffdf74" stroke="none" rx="15" stroke-width="2"/>
-<g transform="translate(1302.5 986.5)">
+<text x="135" y="1082" fill="#114f44" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">PERSISTENT   /   PRISMA</text>
+<text x="135" y="1117" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">PostgreSQL</text>
+<text x="63" y="1160" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Menus, profiles, tokens and carts</text>
+<text x="63" y="1191" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Approvals, order snapshots and events</text>
+<rect x="601" y="1043" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="623" y="1064" width="55" height="55" fill="#a2cefc" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(630.5 1071.5)">
 <path d="M2 8h22v21H2z M24 15h8l6 7v7H24z M6 32a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M26 32a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M7 19h12" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
 </g>
-<text x="1366" y="1017" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Order simulator</text>
-<text x="1299" y="1077" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Placed, accepted and preparing</text>
-<text x="1299" y="1110" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Out for delivery, delivered or cancelled</text>
-<text x="1299" y="1144" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="20" font-weight="400" text-anchor="start">Chat receives status updates over SSE.</text>
-<path d="M495 1077L625 1077" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<g transform="translate(625 1077) rotate(0)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
+<text x="696" y="1082" fill="#235d83" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">SIMULATED   /   SSE</text>
+<text x="696" y="1117" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Delivery updates</text>
+<text x="624" y="1160" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Placed → accepted → preparing</text>
+<text x="624" y="1191" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">Out for delivery → delivered</text>
+<rect x="1162" y="1043" width="478" height="174" fill="#fff" stroke="#d5dcd9" rx="22" stroke-width="2"/>
+<rect x="1184" y="1064" width="55" height="55" fill="#ffb798" stroke="none" rx="15" stroke-width="2"/>
+<g transform="translate(1191.5 1071.5)">
+<path d="M13 3h14 M16 3v13L4 34q-2 3 3 3h26q5 0 3-3L24 16V3 M12 24h16 M17 30h1 M23 28h1" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
 </g>
-<text x="560" y="1060" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="middle">Lab only</text>
-<path d="M1370 897V929H950" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<path d="M950 929L950 960" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<g transform="translate(950 960) rotate(90)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
-</g>
-<path d="M1590 897L1590 961" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<g transform="translate(1590 961) rotate(90)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
-</g>
-<path d="M1145 1077L1272 1077" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="none"/>
-<g transform="translate(1272 1077) rotate(0)">
-<path d="M0 0l-14 -7v14Z" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" stroke="#203046" fill="#203046"/>
-</g>
-<text x="1209" y="1060" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="middle">Events</text>
-<text x="36" y="1204" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="400" text-anchor="start">Genie recommends meals. The user approves a specific total. The server rechecks the cart before placement.</text>
-<text x="1764" y="1204" fill="#9c4017" font-family="Arial, Liberation Sans, sans-serif" font-size="19" font-weight="700" text-anchor="end">Simulated checkout and delivery</text>
+<text x="1257" y="1082" fill="#963d16" font-family="Arial, Liberation Sans, sans-serif" font-size="17" font-weight="700" text-anchor="start">ISOLATED   /   VERIFICATION</text>
+<text x="1257" y="1117" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="29" font-weight="700" text-anchor="start">Safety Lab &amp; Evals</text>
+<text x="1185" y="1160" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">15 safety cases roll back their writes.</text>
+<text x="1185" y="1191" fill="#3e5064" font-family="Arial, Liberation Sans, sans-serif" font-size="22" font-weight="400" text-anchor="start">40 sample prompts feed offline replay.</text>
+<rect x="40" y="1235" width="1600" height="46" fill="#efece4" stroke="none" rx="12" stroke-width="2"/>
+<text x="840" y="1266" fill="#203046" font-family="Arial, Liberation Sans, sans-serif" font-size="21" font-weight="600" text-anchor="middle">6 cities   /   120 restaurants   /   3,000 dishes      •      Chat and group rooms live in memory. Rescue uses a browser-only sample order.</text>
 </svg>
