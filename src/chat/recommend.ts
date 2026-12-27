@@ -52,7 +52,7 @@ function recommend(item: Choice, f: Filters, info: MatchInfo) {
     f.diet, f.cuisine,
     f.minSpiceLevel !== undefined && "spice ≥ " + f.minSpiceLevel,
     f.maxSpiceLevel !== undefined && "spice ≤ " + f.maxSpiceLevel,
-    f.priceBelow && "under ₹" + f.priceBelow, f.maxPrice && "up to ₹" + f.maxPrice,
+    f.priceBelow === info.priceLimit + 1 ? "under ₹" + f.priceBelow : "up to ₹" + info.priceLimit,
     f.maxEtaMinutes && "within " + f.maxEtaMinutes + " min",
     f.excludeAllergens?.length && "excluding " + f.excludeAllergens.join(", "),
   ].filter(Boolean).join(" · ");
@@ -78,9 +78,25 @@ export async function recommendations(input: Filters, profile: Preferences, call
   if (!next?.remaining.length) {
     if (previous) filters.page++;
     const found = await call("search_restaurants", { ...filters, dishLimit: 25, explain: true });
+    const active = found.cartLimits;
+    if (active?.diet) filters.diet = stricterDiet(filters.diet!, active.diet);
+    if (active?.allergens) filters.excludeAllergens = [...new Set([...filters.excludeAllergens ?? [], ...active.allergens])];
+    if (active?.maxEtaMinutes !== undefined) filters.maxEtaMinutes = Math.min(filters.maxEtaMinutes ?? Infinity, active.maxEtaMinutes);
+    if (active?.minSpiceLevel !== undefined) filters.minSpiceLevel = Math.max(filters.minSpiceLevel ?? 0, active.minSpiceLevel);
+    if (active?.maxSpiceLevel !== undefined) filters.maxSpiceLevel = Math.min(filters.maxSpiceLevel ?? 5, active.maxSpiceLevel);
     const decision = receipt(found, filters, profile);
+    if (active && decision) {
+      const cap = Math.min(profile.budget, active.budget ?? Infinity, active.maxPrice ?? Infinity,
+        (active.priceBelow ?? Infinity) - 1);
+      decision.canRaise = decision.cap < cap;
+    }
     if (!found.restaurants.length) {
       const reason = found.emptyReason ?? "COMBINATION";
+      if (reason === "DIET" && active?.diet && stricterDiet(profile.diet, active.diet) !== profile.diet && filters.diet === active.diet) {
+        emit({ type: "reply", code: "NO_MATCH", reason, decision,
+          text: "Your cart still has a " + filters.diet + " request. Choose a matching dish or clear the cart limits to start over. Your profile stays the same." });
+        return;
+      }
       emit({ type: "reply", code: "NO_MATCH", reason, decision, text: decision?.tradeoffs.length ? "No exact match. Here are the closest changes within your profile budget." : explanations[reason] });
       return;
     }

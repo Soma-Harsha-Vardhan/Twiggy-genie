@@ -310,7 +310,7 @@ function Chat({ user, refresh, onUser }: { user: User; refresh: () => Promise<bo
         }
       }}>
         <div className="row"><h2><Icon name="Bag"/> Your cart <span>{count}</span></h2><button className="mobile" onClick={() => setMobile(false)}>Close</button></div>
-        <p className="restrictions">{user.profile.diet} · {user.profile.allergens.length ? "No " + user.profile.allergens.join(", ") : "No exclusions"}</p>
+        <p className="restrictions">Profile · {user.profile.diet} · {user.profile.allergens.length ? "No " + user.profile.allergens.join(", ") : "No exclusions"}</p>
         <fieldset disabled={busy}><Basket cart={cart} send={send}/></fieldset>
         <div className="balance">
           {cart&&<BillEditor key={cart.cartVersion} version={cart.cartVersion} total={cart.payable} seats={split?.seats??[]} applied={split} onChange={allocate}/>}

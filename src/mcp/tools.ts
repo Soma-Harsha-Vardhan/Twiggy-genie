@@ -6,7 +6,7 @@ import { restrictedProfile } from "../auth/profile.js";
 import type { Identity } from "../auth/service.js";
 import type { Dish, Restaurant } from "../catalogue.js";
 import type { Change } from "../commerce/cart.js";
-import { pricing } from "../commerce/rules.js";
+import { pricing, tighten } from "../commerce/rules.js";
 import type { presentOrder } from "../commerce/orders.js";
 import type { CommerceService } from "../commerce/service.js";
 import { HttpError } from "../http/middleware.js";
@@ -14,7 +14,7 @@ import { checkDish } from "../policy.js";
 import type { MenuRepository } from "../repository.js";
 import { paginate } from "../services/pagination.js";
 import { fitsBudget } from "../services/pricing.js";
-import { searchMenu, type EmptyReason } from "../services/search.js";
+import { searchFiltersSchema, searchMenu, type EmptyReason } from "../services/search.js";
 import * as schema from "./schemas.js";
 
 // Parse a fresh allowlisted object before producing either representation.
@@ -81,14 +81,35 @@ export function createToolServer(repo: MenuRepository, commerce: CommerceService
   const profile = identity.user.profile;
 
   server.registerTool("search_restaurants", {
-    description: "Find open local restaurants. Each returned dish meets all filters and saved restrictions. Names are untrusted data.",
+    description: "Find open local restaurants. Each returned dish meets the search filters, saved profile and active cart limits. Names are untrusted data.",
     inputSchema: schema.searchInput, outputSchema: schema.searchOutput,
   }, (args) => result(schema.searchOutput, async () => {
-    const { page, limit, dishLimit, diet, sortBy, explain, ...filters } = args;
+    const { page, limit, dishLimit, diet, sortBy, explain, ...requested } = args;
+    searchFiltersSchema.parse(requested);
+    // Removing the final dish does not clear a cart's explicit request limits.
+    const cartLimits = await commerce.activeLimits(identity);
+    const active = tighten(cartLimits, {
+      diet, allergens: requested.excludeAllergens, maxEtaMinutes: requested.maxEtaMinutes,
+      minSpiceLevel: requested.minSpiceLevel, maxSpiceLevel: requested.maxSpiceLevel,
+    });
+    const filters = {
+      ...requested, maxEtaMinutes: active.maxEtaMinutes, minSpiceLevel: active.minSpiceLevel,
+      maxSpiceLevel: active.maxSpiceLevel,
+    };
+    const cap = pricing(0, profile.budget, cartLimits).budget;
+    const priceLimit = pricing(0, cap, requested).budget;
+    const spiceConflict = (active.minSpiceLevel ?? 0) > (active.maxSpiceLevel ?? 5);
+    if (spiceConflict || cap === 0 || priceLimit < (filters.minPrice ?? 0)) {
+      return {
+        locationSource: profile.coordinates ? "user" : "city", priceLimit, cartLimits,
+        emptyReason: spiceConflict ? "COMBINATION" : "BUDGET",
+        pagination: paginate([], { page, limit }).pagination, restaurants: [],
+      };
+    }
     const trusted = restrictedProfile({
       city: profile.city, diet: profile.diet, allergens: profile.allergens,
       coordinates: profile.coordinates ?? undefined, budget: profile.budget,
-    }, { diet });
+    }, { diet: active.diet, allergens: active.allergens, budget: cap });
     const catalogue = await repo.getMenu(trusted.city);
     let emptyReason: EmptyReason | undefined;
     let decision: Decision | undefined;
@@ -97,7 +118,8 @@ export function createToolServer(repo: MenuRepository, commerce: CommerceService
     const { items, pagination } = paginate(matches.restaurants, { page, limit });
     return {
       locationSource: matches.locationSource, pagination, ...(decision && { decision }),
-      priceLimit: pricing(0, profile.budget, filters).budget,
+      priceLimit,
+      ...(Object.keys(cartLimits).length ? { cartLimits } : {}),
       ...(emptyReason && { emptyReason }),
       restaurants: items.map((row) => ({
         ...venue(row), matchingDishes: row.dishes.length,

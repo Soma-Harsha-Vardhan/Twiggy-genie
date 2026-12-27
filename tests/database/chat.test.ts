@@ -759,3 +759,30 @@ scenario("a portion answer resumes the original constrained search and never sel
   await a.send("cart");
   assert.equal((await a.send("1")).choices, undefined);
 });
+
+scenario("empty cart keeps veg and price limits during search until explicit clear, then first adds chicken", async () => {
+  const a = await user({ city: "Chennai", diet: "nonveg", budget: 500, allergens: [] });
+  const added = await a.select("vegetarian food under 300 rupees");
+  assert.equal(added.cart?.constraints.diet, "veg");
+  const empty = await a.send({ kind: "remove", dishId: added.cart!.items[0]!.dishId });
+  assert.equal(empty.cart?.items.length, 0);
+  assert.equal(empty.cart?.budget, 299);
+  const prompt = "order me a chicken biryani quantity one";
+  const blocked = await a.send(prompt);
+  assert.equal(blocked.code, "NO_MATCH");
+  assert.ok(!blocked.choices);
+  assert.match(blocked.events.find(e => e.type === "reply")!.text, /cart still has a veg/);
+  const allowed = await a.send("biryani");
+  assert.ok(allowed.choices?.items.length);
+  assert.ok(allowed.choices.items.every(i => i.veg_type === "veg" && i.totalPrice < 300));
+  assert.equal(allowed.choices.info?.priceLimit, 299);
+  await a.send({ kind: "clear" });
+  const found = await a.send(prompt);
+  assert.ok(found.choices?.items.length);
+  const first = await a.send("first");
+  assert.equal(first.cart?.items[0]?.dishId, found.choices.items[0]!.id);
+  assert.equal(first.cart?.items[0]?.quantity, 1);
+  assert.equal(first.cart?.payable, 272);
+  assert.equal(first.cart?.restaurant?.name, "Desi House 12");
+  assert.ok(!first.order);
+});

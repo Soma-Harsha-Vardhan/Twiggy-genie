@@ -49,7 +49,7 @@ const food = z.strictObject({
 const locationSource = z.enum(["city", "user"]);
 export const searchOutput = z.strictObject({
   locationSource, pagination, decision: decisionSchema.optional(),
-  priceLimit: count.optional(),
+  priceLimit: count.optional(), cartLimits: constraints.optional(),
   emptyReason: z.enum(["VENUE", "CLOSED", "CUISINE", "DISH", "ALLERGEN", "DIET", "BUDGET", "ETA", "COMBINATION"]).optional(),
   restaurants: z.array(listing.extend({
     matchingDishes: count,

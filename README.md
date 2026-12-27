@@ -47,7 +47,7 @@ All purchases, payments and delivery events are simulated. Allergen checks use t
 
 ### Cart, checkout and account
 
-- **Live cart** — Keep one restaurant per order. Change quantities, use minus on the last portion to remove it, refresh or clear the cart. See the profile budget, request limit, effective cap and amount left. Cart updates sync across clients using the same account.
+- **Live cart** — Keep one restaurant per order. Change quantities, use minus on the last portion to remove it, refresh or clear the cart. See the profile budget, request limit, effective cap and amount left. Cart updates sync across clients using the same account. Removing the last item keeps the active request. Use **Clear cart limits** to reset it while keeping your profile.
 - **Savings and deadlines** — Find cheaper or milder swaps, check cart savings and compare estimated arrival with a deadline. The server rechecks changes before accepting them.
 - **Split bill** — Apply an equal split or use group dish shares, inspect each share and copy the breakdown. The full order total still counts toward the host’s budget. Shares are estimates and no money changes hands.
 - **Approval** — Preview the exact total and ETA, decline or confirm. The server verifies ownership, expiry and cart version, consumes the confirmation once and asks again above ₹2,000. Restaurant descriptions cannot authorize actions.
@@ -197,7 +197,7 @@ npm.cmd run eval:simulated
 | Local check | Observed result |
 | --- | --- |
 | Unit and API tests | 156 passed, including a seeded set of 96 prompt variations with a simulated planner |
-| PostgreSQL integration | 128 passed, including 15 MCP rehearsal scenarios |
+| PostgreSQL integration | 129 passed, including 15 MCP rehearsal scenarios |
 | Previously recorded randomized rehearsal | 75/75 across five runs of 15 scenarios |
 
 ### Sample intent results

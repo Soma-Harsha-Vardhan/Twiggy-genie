@@ -5,13 +5,26 @@ import type { Action, Cart, Review } from "../src/chat/contracts.js";
 export type Send = (a: Action) => void;
 export function Basket({ cart, send }: { cart: Cart | undefined; send: Send }) {
   if (!cart) return <p>Waiting for your cart…</p>;
-  if (!cart.items.length) return <div className="empty">
+  const c = cart.constraints;
+  const labels = [
+    c.diet, c.allergens?.length ? "No " + c.allergens.join(", ") : "",
+    c.minSpiceLevel !== undefined ? "Spice ≥ " + c.minSpiceLevel : "",
+    c.maxSpiceLevel !== undefined ? "Spice ≤ " + c.maxSpiceLevel : "",
+    c.maxEtaMinutes !== undefined ? "Within " + c.maxEtaMinutes + " min" : "",
+  ].filter(Boolean);
+  const limits = Object.keys(c).length > 0 && <div className="cart-request">
+    <strong>Active request · ₹{cart.budget} max</strong>
+    {labels.length > 0 && <div>{labels.join(" · ")}</div>}
+    {!cart.items.length && <button onClick={() => send({ kind: "clear" })}>Clear cart limits</button>}
+  </div>;
+  if (!cart.items.length) return <>{limits}<div className="empty">
     <svg width="82" height="70" viewBox="0 0 88 74" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true">
       <path d="M15 25L9 65Q45 74 79 65L73 25Z" fill="#ffebd1" strokeLinejoin="round"/>
       <path d="M29 32V20C29-2 59-2 59 20V32M35 46Q44 56 53 46" strokeLinecap="round"/>
     </svg>
-    <h3>Ready when you are</h3><p>Ask Genie or browse a menu to add a dish.</p></div>;
+    <h3>Ready when you are</h3><p>Ask Genie or browse a menu to add a dish.</p></div></>;
   return <>
+    {limits}
     <h3>{cart.restaurant?.name}</h3>
     {cart.items.map(({ dishId, quantity, name, lineTotal }, i) =>
       <article key={dishId} className="line">

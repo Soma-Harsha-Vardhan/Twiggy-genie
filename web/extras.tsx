@@ -299,12 +299,12 @@ export function Voice({
           onClick={listen}
           title="Your browser may process audio remotely. Dictation only fills an empty draft."
         >
-          <Icon name={recording ? "Stop" : "Speaker"}/>{recording ? "Stop mic" : Engine ? "Dictate" : "Voice help"}
+          <Icon name={recording ? "Stop" : "Sound"}/>{recording ? "Stop mic" : Engine ? "Dictate" : "Voice help"}
         </button>
       }
-      {reply && window.speechSynthesis && (
-        <button onClick={speak} disabled={recording}>
-          <Icon name={reading ? "Stop" : "Sound"}/>{reading ? "Stop audio" : "Read aloud"}
+      {window.speechSynthesis && (
+        <button onClick={speak} disabled={recording || (!reply && !reading)} title={reply ? "Read the latest reply" : "Available after Genie replies"}>
+          <Icon name={reading ? "Stop" : "Speaker"}/>{reading ? "Stop audio" : "Read aloud"}
         </button>
       )}
       <small role="status">{message || (Engine ? "Browser may process voice online." : fallback)}</small>

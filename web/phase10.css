@@ -501,3 +501,6 @@
 .pick-city > div {flex:1 1 295px}
 .pick-page .pick-city p {color:#674631;line-height:1.45;font-size:.9rem;margin:5px 0 0}
 .pick-city button {background:#fffaf4;border:1px solid #cd9569;border-radius:10px;padding:10px 14px}
+.cart-request {background:#fff2e4;color:#71350f;border-radius:12px;padding:10px 13px;font-size:.9rem;line-height:1.55;margin:6px 0 12px;overflow-wrap:anywhere}
+.cart-request button {display:block;padding:5px 0;text-decoration:underline;text-underline-offset:3px}
+.voice-tools > button svg {width:19px;height:19px;color:#a43b14;stroke-width:2}

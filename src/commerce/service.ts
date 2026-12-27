@@ -6,7 +6,7 @@ import type { PrismaClient, Prisma, UserProfile } from "../generated/prisma/clie
 import { HttpError } from "../http/middleware.js";
 import { changeCart, evaluateCart, readCart, saveCart, type Change } from "./cart.js";
 import { orderDetails, presentOrder, readOrders } from "./orders.js";
-import { tighten, type Constraints } from "./rules.js";
+import { constraints, tighten, type Constraints } from "./rules.js";
 
 type Tx = Prisma.TransactionClient;
 type Quote = Awaited<ReturnType<typeof changeCart>>;
@@ -32,6 +32,13 @@ export class CommerceService {
     const owner = identity.user.id;
     this.changes.on(owner, notify);
     return () => this.changes.off(owner, notify);
+  }
+
+  async activeLimits(identity: Identity) {
+    const row = await this.db.cart.findUnique({
+      where: { userId: identity.user.id }, select: { constraints: true },
+    });
+    return constraints.parse(row?.constraints ?? {});
   }
 
   async cartVersion(identity: Identity) {
